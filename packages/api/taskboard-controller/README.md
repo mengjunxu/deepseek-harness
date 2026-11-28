@@ -79,6 +79,8 @@ Select the executor in the start dialog, or pass its name as `nativeExecutor` wi
 
 After a native adapter returns, the SDK saves tool and permission counts against the active Run before validating its delivery. The summary survives Host restart and backup. An interrupted SDK can exit before it saves the summary.
 
+For an explicitly confirmed Codex Run, `persistNativeThread: true` retains its conversation on the executor device. The SDK records a completed native turn under the active lease alongside its tool counts. Run history and backups carry the thread and turn IDs together with the Run admission and workspace. The backup contains only these references to native history. For continuation, explicitly confirm Codex and retention again, set `mode: resume`, and confirm the prior Run and its workspace. The adapter reads and reopens the retained thread, verifies its latest completed turn, and submits one new input.
+
 ### Upgrade or roll back
 
 Wait for active Runs to finish. Download a Taskboard backup, then stop all Web Hosts using the database. Copy the stopped instance’s `taskboard` directory under the Harness home, including SQLite sidecar files if present. Preserve the configured Session root, workspaces and deployment patches separately. Use a separate local instance to check the upgrade first. Restore the metadata archive into an empty Taskboard and place the original Session files under the configured Session root before continuing a Run. If a version is unsupported, keep both the database and the original Session files and reopen a compatible instance from the pre-upgrade copy.

@@ -13,8 +13,10 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { Context } from '@deepseek-ai/cordis'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { randomUUID } from 'node:crypto'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type {
@@ -270,6 +272,48 @@ describe('real @openai/codex 0.153.4 product', () => {
     await expectQuiescent(harness.handles)
   }, 60_000)
 
+  it('recovers the host-requested checkpoint after the original process exits', async () => {
+    const answer = 'Retained checkpoint answer'
+    const { harness, fixture } = await realHarness([{ kind: 'complete', text: answer }, { kind: 'complete', text: 'Follow-up answer' }])
+    const run = await harness.ctx.subagents.start('codex', {
+      prompt: [{ type: 'text', text: 'Return the checkpoint answer.' }],
+      parent: harness.parent,
+      signal: new AbortController().signal,
+      persistNativeThread: true,
+    })
+    const result = await run.result
+    expect(result.stopReason).toBe('completed')
+    expect(result.output).toEqual([{ type: 'text', text: answer }])
+    const checkpoint = result.nativeCheckpoint
+    assert.isDefined(checkpoint)
+    await run.dispose()
+    await expectQuiescent(harness.handles)
+
+    const resume = (position: typeof checkpoint, parent = harness.parent) => harness.ctx.subagents.start('codex', {
+      prompt: [{ type: 'text', text: 'Continue our conversation.' }],
+      parent,
+      signal: new AbortController().signal,
+      resumeNativeThread: position,
+    })
+    const { harness: elsewhere } = await realHarness([])
+    await expect(resume(checkpoint, elsewhere.parent)).rejects.toThrow()
+    await expect(resume({ ...checkpoint, threadId: brandString<typeof checkpoint.threadId>(randomUUID()) })).rejects.toThrow()
+    await expect(resume({ ...checkpoint, turnId: brandString<typeof checkpoint.turnId>(randomUUID()) })).rejects.toThrow()
+    expect(fixture.requests).toHaveLength(1)
+    const next = await resume(checkpoint)
+    const completed = await next.result
+    await next.dispose()
+    expect(completed.stopReason).toBe('completed')
+    expect(completed.nativeCheckpoint?.threadId).toBe(checkpoint.threadId)
+    expect(completed.nativeCheckpoint?.turnId).not.toBe(checkpoint.turnId)
+    expect(responseInputTexts(fixture.requests[1]!.body)).toEqual(expect.arrayContaining([
+      'Return the checkpoint answer.', answer, 'Continue our conversation.',
+    ]))
+    await expect(resume(checkpoint)).rejects.toThrow()
+    expect(fixture.requests).toHaveLength(2)
+    await expectQuiescent(harness.handles)
+  }, 60_000)
+
   it('fails a missing platform payload without falling back to a host codex', async () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-codex-missing-payload-'))
     roots.push(root)
@@ -437,6 +481,7 @@ describe('real @openai/codex 0.153.4 product', () => {
       }])
       const run = await harness.ctx.subagents.start('codex', {
         prompt: [{ type: 'text', text: 'Exercise the service failure path.' }],
+        persistNativeThread: true,
         parent: harness.parent,
         signal: new AbortController().signal,
       })
@@ -445,6 +490,7 @@ describe('real @openai/codex 0.153.4 product', () => {
       expect(result.diagnostic).toBe(
         'Product subagent failure (product: Codex; stage: turn; category: service)',
       )
+      expect(result.nativeCheckpoint).toBeUndefined()
       expect(result.diagnostic).not.toContain('SECRET_TOKEN')
       expect(result.diagnostic).not.toContain('/private/secret.txt')
       await run.dispose()
@@ -518,12 +564,15 @@ describe('real @openai/codex 0.153.4 product', () => {
     const controller = new AbortController()
     const run = await harness.ctx.subagents.start('codex', {
       prompt: [{ type: 'text', text: 'Wait for cancellation.' }],
+      persistNativeThread: true,
       parent: harness.parent,
       signal: controller.signal,
     })
     await fixture.requestStarted
     controller.abort(new Error('real product cancellation'))
-    await expect(run.result).resolves.toMatchObject({ stopReason: 'aborted' })
+    const result = await run.result
+    expect(result.stopReason).toBe('aborted')
+    expect(result.nativeCheckpoint).toBeUndefined()
     await run.dispose()
     await expectQuiescent(harness.handles)
   }, 60_000)

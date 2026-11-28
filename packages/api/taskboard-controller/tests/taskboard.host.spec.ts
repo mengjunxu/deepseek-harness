@@ -14,7 +14,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import TaskboardController from '../src/index.ts'
 import { runCriteria } from '../src/milestones.ts'
 import { projectScript, workflow } from '../src/member-board.ts'
-import { nativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
+import { nativeActivity, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
 import type { ScopeObservation } from '../src/stop.ts'
 import type { CommandId, ProjectId, ProjectScript, TaskId, TaskRequirements, TaskRunId } from '../src/types.ts'
 import { RunInteractions } from '../src/interactions.ts'
@@ -285,10 +285,33 @@ it('accepts one payload-free native summary from the owning Run', async () => {
   expect(nativeActivity.safeParse({ ...counts, commandLine: 'private' }).success).toBe(false)
   expect(nativeActivity.safeParse({ ...counts, completed: -1 }).success).toBe(false)
   await expect(executions.recordNativeActivity({ ...owner, generation: owner.generation + 1 }, counts)).rejects.toThrow('no longer owns')
+  const retained = retainedNativeActivity.parse({ counts, nativeCheckpoint: { threadId: randomUUID(), turnId: randomUUID() } })
+  await expect(executions.recordNativeActivity(owner, counts, retained.nativeCheckpoint)).rejects.toThrow('not authorized')
   await executions.recordNativeActivity(owner, counts)
   await executions.recordNativeActivity(owner, counts)
   await expect(executions.recordNativeActivity(owner, { denied: 1 })).rejects.toThrow('already recorded')
   expect(f.service.detail(request.projectId, request.taskId)?.runs[0]?.nativeActivity).toEqual(counts)
+})
+
+it('binds one retained Codex turn to the authorized Run and lease', async () => {
+  const f = await fixture()
+  const request = await admissionFor(f, 'retained-turn')
+  const { executions } = f.service
+  const run = await executions.admit({ ...request, model: 'fixture', sdkPatchDigest: 'a'.repeat(64),
+    authorization: { executor: 'codex', routeSelection: 'operator-confirmed', persistNativeThread: true } })
+  const owner = { ...request, generation: run.generation }
+  await executions.started(owner, 'accepted')
+  const { counts, nativeCheckpoint } = retainedNativeActivity.parse({
+    counts: {}, nativeCheckpoint: { threadId: randomUUID(), turnId: randomUUID() },
+  })
+  await expect(executions.recordNativeActivity({ ...owner, generation: owner.generation + 1 }, counts, nativeCheckpoint))
+    .rejects.toThrow('no longer owns')
+  await executions.recordNativeActivity(owner, counts, nativeCheckpoint)
+  await executions.recordNativeActivity(owner, counts, nativeCheckpoint)
+  const changedTurn = brandString<typeof nativeCheckpoint.turnId>(randomUUID())
+  await expect(executions.recordNativeActivity(owner, counts, { ...nativeCheckpoint, turnId: changedTurn }))
+    .rejects.toThrow('already recorded')
+  expect(f.service.detail(request.projectId, request.taskId)?.runs[0]?.nativeCheckpoint).toEqual(nativeCheckpoint)
 })
 
 it('replays a task tool write only for the same active lease and arguments', async () => {

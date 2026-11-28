@@ -85,10 +85,14 @@ async function readBoundSession(run: SavedTaskRun, offset: number, signal: Abort
  * @param signal - cancels the original Session read.
  */
 export async function verifyRestoredSession(run: SavedTaskRun, signal: AbortSignal): Promise<void> {
-  if (!run.sessionNotIncluded) return
+  if (!run.sessionNotIncluded && !run.nativeCheckpoint) return
   const events = await readBoundSession(run, 0, signal)
   if (!events) throw new Error('the backup did not include the prior Session; restore the original Session files or start fresh')
   const last = run.lastEvent
+  if (run.nativeCheckpoint && (!last || events.some(event => event.seq > last.seq
+    && (event.type === 'turn/start' || event.type === 'turn/end' || event.type === 'agent/inbox/spliced')))) {
+    throw new Error('SDK history has advanced beyond the retained Run')
+  }
   if (last && !events.some(event => event.seq === last.seq && event.type === last.type && event.time === last.time)) {
     throw new Error('restored files do not contain the recorded Session position')
   }

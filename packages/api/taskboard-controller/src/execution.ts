@@ -10,7 +10,7 @@ import type { input } from 'zod'
 import type { ExitEvidence } from './stop.ts'
 import { taskboardDomain, type TaskRecord } from './domain.ts'
 import { activeLeases, admission, continuesSession, deliveryRecord, interactionRecord, matchesWorkspace, reviewRecord, runProcessScope,
-  verifyProjectCheck, verifyCriteria, verifyReviewEvidence, verifyReturnAssessment, workspacePlanRecord,
+  verifyNativeSuccessor, verifyProjectCheck, verifyCriteria, verifyReviewEvidence, verifyReturnAssessment, workspacePlanRecord,
   type DeliveryId, type DeliverySubmission, type RunAdmission, type RunProcessScope,
   type RuntimeBinding, type SavedTaskRun, type TaskDelivery, type TaskReview,
   type TaskRun, type TaskRunId, type TurnOutcome } from './execution-domain.ts'
@@ -238,16 +238,23 @@ export class TaskExecutions {
    * Save the settled native adapter's observations under its active lease.
    * @param owner - SDK connection owning the Run.
    * @param counts - payload-free counts validated by the Host.
+   * @param checkpoint - completed native turn when the operator authorized retention.
    */
-  recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun['nativeActivity']>): Promise<void> {
+  recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun['nativeActivity']>, checkpoint?: TaskRun['nativeCheckpoint']): Promise<void> {
     return this.domain.transaction((tx) => {
       const run = taskToolRun(tx, owner)
       const executor = run.admission.authorization?.executor
       if (executor !== 'codex' && executor !== 'codely') throw new Error('native activity requires a native Run')
+      if (checkpoint && !run.admission.authorization?.persistNativeThread) throw new Error('native thread retention was not authorized')
+      if (checkpoint && run.admission.mode === 'resume') {
+        const prior = run.admission.previousRun && tx.get('runs', run.admission.previousRun)
+        verifyNativeSuccessor(prior?.nativeCheckpoint, checkpoint)
+      }
       if (run.nativeActivity) {
-        if (!isDeepStrictEqual(run.nativeActivity, counts)) throw new Error('native activity already recorded')
+        if (!isDeepStrictEqual(run.nativeActivity, counts) || !isDeepStrictEqual(run.nativeCheckpoint, checkpoint)) throw new Error('native activity already recorded')
         return
       }
+      if (checkpoint) run.nativeCheckpoint = checkpoint
       run.nativeActivity = counts
       tx.set('runs', owner.runId, run)
     })
@@ -558,7 +565,7 @@ export class TaskExecutions {
       const sessionKey = JSON.stringify([target.home, target.sessionId])
       if (request.mode === 'resume') {
         const old = previous?.admission
-        if (!old || !continuesSession(old, request) || tx.get('sessions', sessionKey) !== request.taskId) {
+        if (!old || (request.authorization?.executor === 'codex' && !previous.nativeCheckpoint) || !continuesSession(old, request) || tx.get('sessions', sessionKey) !== request.taskId) {
           throw new Error('resume requires the original session, directory and branch')
         }
       } else if (tx.get('sessions', sessionKey) || previous?.admission.session.sessionId === target.sessionId) {

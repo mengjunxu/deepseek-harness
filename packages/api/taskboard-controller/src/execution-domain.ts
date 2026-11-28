@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { projectScript, riskLevel, workflow } from './member-board.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CommandId, DeliveryId, ModelReviewAttempt, ProjectId, TaskId, TaskInteractionId,
-  TaskRunAuthorization, TaskRunId, ValidationResult } from './types.ts'
+  TaskRunAuthorization, TaskRunSummary, TaskRunId, ValidationResult } from './types.ts'
 
 export type { TaskRunId, DeliveryId } from './types.ts'
 
@@ -56,10 +56,15 @@ export const admission = z.strictObject({
   materials: z.array(selectedMaterial),
   projectScript: projectScript.optional(), sdkPatchDigest: digest.optional(), whenReady: z.literal(true).optional(),
   runtimeId: z.uuid(), feedback: z.array(text),
-  authorization: z.strictObject({ executor: z.enum(['dsh-sdk', 'codex', 'codely']), routeSelection: z.enum(['operator-confirmed', 'deployment-default']) }).optional(),
-}).refine(record => !record.authorization || record.authorization.executor === 'dsh-sdk'
-  || (record.mode === 'fresh' && record.model !== undefined && record.sdkPatchDigest !== undefined && record.authorization.routeSelection === 'operator-confirmed'),
-{ message: 'native Run requires a confirmed route, SDK overlay digest and fresh session' })
+  authorization: z.strictObject({
+    executor: z.enum(['dsh-sdk', 'codex', 'codely']),
+    routeSelection: z.enum(['operator-confirmed', 'deployment-default']),
+    persistNativeThread: z.literal(true).optional(),
+  }).optional(),
+}).refine(record => !record.authorization?.persistNativeThread || record.authorization.executor === 'codex', 'thread retention requires Codex')
+  .refine(record => !record.authorization || record.authorization.executor === 'dsh-sdk'
+  || ((record.mode === 'fresh' || (record.authorization.persistNativeThread && record.previousRun !== null)) && record.model !== undefined && record.sdkPatchDigest !== undefined && record.authorization.routeSelection === 'operator-confirmed'),
+  { message: 'native Run requires a confirmed route, SDK overlay digest and either a fresh session or retained Codex continuation' })
 const binding = z.strictObject({ runId, projectId, taskId, runtimeId: z.uuid(), generation: positive })
 
 /**
@@ -69,7 +74,9 @@ const binding = z.strictObject({ runId, projectId, taskId, runtimeId: z.uuid(), 
  * @returns whether both records identify the same Session and checkout.
  */
 export function continuesSession(previous: z.output<typeof admission>, next: z.output<typeof admission>): boolean {
-  return (previous.authorization?.executor ?? 'dsh-sdk') === 'dsh-sdk' && (next.authorization?.executor ?? 'dsh-sdk') === 'dsh-sdk'
+  const executor = next.authorization?.executor ?? 'dsh-sdk'
+  return executor === (previous.authorization?.executor ?? 'dsh-sdk')
+    && (executor === 'dsh-sdk' || (executor === 'codex' && previous.authorization?.persistNativeThread === true && next.authorization?.persistNativeThread === true))
     && previous.session.sessionId === next.session.sessionId && previous.session.home === next.session.home
     && previous.session.provider === next.session.provider && previous.workspace.directory === next.session.workspace
     && previous.workspace.branch === next.workspace.branch
@@ -161,6 +168,26 @@ export const nativeActivity = z.partialRecord(z.enum([
   'command', 'fileChange', 'read', 'otherTool', 'completed', 'failed', 'declined', 'allowed', 'denied', 'cancelled',
 ]), z.int().positive())
 
+type NativeCheckpoint = NonNullable<TaskRunSummary['nativeCheckpoint']>
+/**
+ * Verify the native turn reported for a continuation against its predecessor.
+ * @param prior - the saved position passed to Codex.
+ * @param next - the position returned after the new input completed.
+ */
+export function verifyNativeSuccessor(prior: NativeCheckpoint | undefined, next: NativeCheckpoint): void {
+  if (!prior || next.threadId !== prior.threadId || next.turnId === prior.turnId) {
+    throw new Error('continued Codex Run requires a new turn on its original thread')
+  }
+}
+
+/** Codex identifiers accepted in a recorded native turn receipt. */
+export const nativeCheckpoint = z.strictObject({
+  threadId: z.uuid().transform(brandString<NativeCheckpoint['threadId']>),
+  turnId: z.uuid().transform(brandString<NativeCheckpoint['turnId']>),
+})
+/** A retained native turn carries its completion receipt alongside tool counts. */
+export const retainedNativeActivity = z.strictObject({ counts: nativeActivity, nativeCheckpoint })
+
 const runFields = z.strictObject({
   admission, admissionFingerprint: digest, taskRevision: positive,
   previousCheckpoint: z.strictObject({
@@ -176,6 +203,7 @@ const runFields = z.strictObject({
   inputStartSeq: z.number().int().nonnegative().optional(),
   sessionNotIncluded: z.literal(true).optional(),
   nativeActivity: nativeActivity.optional(),
+  nativeCheckpoint: nativeCheckpoint.optional(),
   processScope: runProcessScope.optional(),
   lastEvent: runSessionEvent.optional(),
   deliveryDraft: deliverySubmission.extend({ id: deliveryId, fingerprint: digest, scriptCheck: scriptCheck.optional() }).optional(),
@@ -193,7 +221,8 @@ const unclaimedRun = runFields.extend({ generation: z.null(), state: z.enum(['qu
 export const runRecord = z.discriminatedUnion('state', [claimedRun, unclaimedRun]).refine((run) => {
   const executor = run.admission.authorization?.executor
   return !run.nativeActivity || (run.generation !== null && (executor === 'codex' || executor === 'codely'))
-}, 'invalid native activity owner').transform((run) => {
+}, 'invalid native activity owner').refine(run => !run.nativeCheckpoint || (run.generation !== null && run.nativeActivity !== undefined
+  && run.admission.authorization?.persistNativeThread === true), 'invalid native checkpoint owner').transform((run) => {
   // Older restores marked even a request canceled before it acquired a Session.
   if (run.generation === null) delete run.sessionNotIncluded
   return run

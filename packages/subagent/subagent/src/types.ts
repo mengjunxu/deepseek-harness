@@ -47,7 +47,7 @@ export interface ContinuableStartSpec {
    * The delegation request. The manager reserves the stable child id, resolves
    * the durable descriptor, and composes the child itself.
    */
-  readonly request: Omit<SubagentStartRequest, 'label' | 'signal' | 'outputSchema'>
+  readonly request: Omit<SubagentStartRequest, 'label' | 'signal' | 'outputSchema' | 'persistNativeThread' | 'resumeNativeThread'>
   /** Caller cancellation, owning the operation only until inbox acceptance. */
   readonly signal: AbortSignal
 }
@@ -135,6 +135,8 @@ export interface SubagentCapabilities {
   readonly outputSchema: boolean
   readonly depthLimit: boolean
   readonly toolFilter: boolean
+  readonly resumeNativeThread?: boolean
+  readonly persistNativeThread?: boolean
   readonly persona: boolean
 }
 
@@ -148,6 +150,10 @@ export interface SubagentCapabilities {
 export interface SubagentStartRequest {
   /** Synchronous observer for tool reports and permission replies associated with this native run. */
   readonly onNativeActivity?: (kind: NativeActivityKind) => void
+  /** Ask the native provider to retain this fresh thread in its own history. */
+  readonly persistNativeThread?: true
+  /** Resume this retained native position only if the workspace and latest completed turn match. */
+  readonly resumeNativeThread?: NonNullable<SubagentResult['nativeCheckpoint']>
   /** Optional short display label persisted with a session-backed child. */
   readonly label?: string
   /** Content delivered as the child's user message. */
@@ -297,6 +303,11 @@ export interface SubagentResult {
    * to 4096 UTF-8 bytes. Consumers present it separately from {@link output}.
    */
   readonly diagnostic?: string
+  /** Provider-local position of a completed turn in an explicitly retained thread. */
+  readonly nativeCheckpoint?: {
+    readonly threadId: Branded<'NativeThreadId'>
+    readonly turnId: Branded<'NativeTurnId'>
+  }
   /** Why the run ended. A non-`completed` reason means `output` may be partial. */
   readonly stopReason: SubagentStopReason
 }

@@ -2121,7 +2121,8 @@ try {
     }
     console.log(JSON.stringify({ executor: nativeExecutor, fileAccess: nativeFileAccess, nativeActivity: run.nativeActivity, changedFiles: delivery.code.files.length, pendingHumanReview: true }))
   } else if (nativeExecutor) {
-    const { queueNativeRun } = await import('./taskboard-browser.mjs')
+    const originalOverlay = await readFile(native.overlay)
+    const { queueNativeRun, continueCodexRun } = await import('./taskboard-browser.mjs')
     await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), nativeExecutor === 'codex' ? 'Codex' : 'Codely')
     const [project] = await server.rpc('listProjects', {})
     const projectId = project.id
@@ -2134,17 +2135,34 @@ try {
     const transcript = await nativeSession(root, detail.runs[0].sessionId)
     assert.equal(detail.runs[0].state, 'finished', JSON.stringify(transcript.at(-1)?.data))
     const recording = new URL('../../../../snapshots/sdk/taskboard-native-executor/session.v4.jsonl', import.meta.url)
-    assert.deepEqual(transcript, (await readFile(recording, 'utf8')).trim().split('\n').map(line => JSON.parse(line)))
+    const recorded = (await readFile(recording, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+    assert.deepEqual(transcript, recorded.slice(0, recorded.findIndex(event => event.type === 'turn/end') + 1))
     assert.equal(detail.task.status, 'in_review')
     assert.equal(detail.reviews.length, 0)
     const { executor } = detail.runs[0].authorization
     assert.equal(executor, nativeExecutor)
+    if (executor === 'codex') {
+      assert.equal(detail.runs[0].authorization.persistNativeThread, true)
+      assert.ok(detail.runs[0].nativeCheckpoint.threadId)
+      const { threadId, turnId } = detail.runs[0].nativeCheckpoint
+      const sessions = join(root, 'codex', 'sessions')
+      const rollouts = (await readdir(sessions, { recursive: true })).filter(path => path.endsWith(threadId + '.jsonl'))
+      assert.equal(rollouts.length, 1)
+      await cp(join(root, 'sessions', detail.runs[0].sessionId), join(root, 'sdk-before-continuation'), { recursive: true })
+      const events = (await readFile(join(sessions, rollouts[0]), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+      assert.ok(events.some(event => event.type === 'event_msg' && event.payload.type === 'task_complete' && event.payload.turn_id === turnId))
+      await server.stop()
+      server = await boot(true)
+      const reopened = await server.rpc('detail', ids)
+      assert.deepEqual(reopened.runs[0], detail.runs[0])
+    }
     const confirmation = await server.rpc('inspectProject', { projectId })
     const next = await createStartRequest(server.rpc, projectId, confirmation, 'Malformed native report')
     const { provider, model: modelName } = await server.rpc('executionRoute', { projectId })
     const request = { ...next, confirmedRoute: { provider, model: modelName }, nativeExecutor }
+    await assert.rejects(server.rpc('startRun', { request: { ...request, nativeExecutor: 'codely', persistNativeThread: true } }), /retention requires Codex/)
     await assert.rejects(server.rpc('startRun', { request: { ...request, nativeExecutor: executor === 'codex' ? 'codely' : 'codex' } }), /unavailable/)
-    await assert.rejects(server.rpc('startRun', { request: { ...request, mode: 'resume' } }), /fresh Run/)
+    await assert.rejects(server.rpc('startRun', { request: { ...request, mode: 'resume' } }), /native continuation requires/)
     const held = await createStartRequest(server.rpc, projectId, confirmation, 'Wait until the operator stops this run')
     const heldIds = { projectId, taskId: held.taskId }
     const active = await server.rpc('startRun', { request: { ...held, nativeExecutor, confirmedRoute: request.confirmedRoute } })
@@ -2153,6 +2171,9 @@ try {
     const waiting = await server.rpc('detail', { projectId, taskId: next.taskId })
     assert.equal(waiting.runs[0].state, 'queued')
     await assert.rejects(server.rpc('startRun', { request: { ...request, nativeExecutor: undefined } }), /different input/)
+    if (executor === 'codex') {
+      await assert.rejects(server.rpc('startRun', { request: { ...request, persistNativeThread: true } }), /different input/)
+    }
     const running = await server.rpc('detail', heldIds)
     await server.rpc('stopRun', { request: { ...heldIds, commandId: randomUUID(), expectedVersion: running.task.version, runId: active.runId, force: false } })
     await pollRun(server.rpc, projectId, held.taskId, run => run.state === 'interrupted')
@@ -2186,20 +2207,80 @@ try {
     await server.stop()
     server = await boot(true, join(root, 'native-restored'))
     const tampered = JSON.parse(archive)
+    delete tampered.payload.runs[0].nativeCheckpoint
+    delete tampered.payload.runs[0].admission.authorization.persistNativeThread
     tampered.payload.runs[0].admission.authorization.executor = executor === 'codex' ? 'codely' : 'codex'
     await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(tampered) }), /inconsistent Run authorization/)
     await server.rpc('restoreBackup', { archive })
     const restored = await server.rpc('detail', ids)
     assert.equal(restored.task.status, 'in_review')
     assert.deepEqual(restored.runs[0].authorization, detail.runs[0].authorization)
+    assert.deepEqual(restored.runs[0].nativeCheckpoint, detail.runs[0].nativeCheckpoint)
     const continuation = { ...ids, previousRun: restored.runs[0].runId, expectedVersion: restored.task.version,
       mode: 'resume', confirmation, confirmedRoute: restored.runs[0].route, materials: [] }
     for (const selection of [{ nativeExecutor }, {}]) {
-      await assert.rejects(server.rpc('startRun', { request: { ...continuation, ...selection, commandId: randomUUID() } }), /native executors require a fresh Run/)
+      await assert.rejects(server.rpc('startRun', { request: { ...continuation, ...selection, commandId: randomUUID() } }), /native continuation requires/)
     }
     assert.deepEqual(await server.rpc('detail', ids), restored)
     assert.equal(modelRequests.length, 0)
     native.confirmRequests()
+    if (executor === 'codex') {
+      await writeFile(native.overlay, originalOverlay)
+      const returnDelivery = async (detail, feedback) => {
+        const delivery = detail.deliveries.at(-1)
+        return server.rpc('reviewDelivery', { request: { ...ids, commandId: randomUUID(), expectedVersion: detail.task.version,
+          deliveryId: delivery.id, deliveryVersion: delivery.version, revision: delivery.revision,
+          snapshot: delivery.snapshot, verdict: 'return', waivers: [], feedback } })
+      }
+      const feedback = 'Recheck the retained conversation before delivering.'
+      await returnDelivery(restored, feedback)
+      await continueCodexRun(server.url, server.cookie)
+      const resumed = await pollRun(server.rpc, projectId, task.id, row => row.runId !== restored.runs[0].runId && settled(row))
+      assert.equal(resumed.state, 'finished', JSON.stringify(resumed))
+      assert.equal(resumed.mode, 'resume')
+      assert.equal(resumed.nativeCheckpoint.threadId, restored.runs[0].nativeCheckpoint.threadId)
+      assert.notEqual(resumed.nativeCheckpoint.turnId, restored.runs[0].nativeCheckpoint.turnId)
+      native.confirmContinuation(feedback)
+      const transcriptAfterResume = await nativeSession(root, resumed.sessionId)
+      assert.deepEqual(transcriptAfterResume, recorded)
+      const continued = await server.rpc('detail', ids)
+      assert.equal(continued.task.status, 'in_review')
+      const returned = await returnDelivery(continued, 'Check again.')
+      const ready = await server.rpc('exportBackup', {})
+      const sessions = join(root, 'codex', 'sessions')
+      const [rollout] = (await readdir(sessions, { recursive: true })).filter(path => path.endsWith(resumed.nativeCheckpoint.threadId + '.jsonl'))
+      await rename(join(sessions, rollout), join(root, 'completed-codex-rollout'))
+      const sdkFiles = join(root, 'sessions', resumed.sessionId)
+      for (const scenario of ['missing', 'outdated']) {
+        await server.stop()
+        server = await boot(true, join(root, 'resume-' + scenario))
+        const preceding = scenario === 'missing' ? resumed : restored.runs[0]
+        const saved = scenario === 'missing' ? ready : archive
+        if (scenario === 'missing') {
+          const inconsistent = JSON.parse(ready)
+          inconsistent.payload.runs.find(run => run.admission.runId === resumed.runId).nativeCheckpoint = restored.runs[0].nativeCheckpoint
+          await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(inconsistent) }), /new turn on its original thread/)
+        }
+        await server.rpc('restoreBackup', { archive: saved })
+        let expectedVersion = returned.version
+        if (scenario === 'outdated') {
+          await rename(join(root, 'completed-codex-rollout'), join(sessions, rollout))
+          expectedVersion = (await returnDelivery(restored, feedback)).version
+          await assert.rejects(server.rpc('startRun', { request: { ...continuation, commandId: randomUUID(),
+            expectedVersion, previousRun: preceding.runId, nativeExecutor: 'codex', persistNativeThread: true } }), /history has advanced/)
+          await rename(sdkFiles, join(root, 'sdk-after-missing-history'))
+          await cp(join(root, 'sdk-before-continuation'), sdkFiles, { recursive: true })
+        }
+        const attempt = await server.rpc('startRun', { request: { ...continuation, commandId: randomUUID(),
+          expectedVersion, previousRun: preceding.runId, nativeExecutor: 'codex', persistNativeThread: true } })
+        const rejected = await pollRun(server.rpc, projectId, task.id, row => row.runId === attempt.runId && settled(row))
+        assert.equal(rejected.state, 'failed')
+        assert.equal(rejected.nativeCheckpoint, undefined)
+        const after = await server.rpc('detail', ids)
+        assert.equal(after.deliveries.length, scenario === 'missing' ? continued.deliveries.length : restored.deliveries.length)
+        native.confirmContinuation(feedback)
+      }
+    }
     console.log(JSON.stringify({ executor, pendingHumanReview: true, invalidDeliveryRejected: true, stoppedAndContinuedQueue: true, missingAdapterRejected: true, restored: true, sdkModelRequests: 0 }))
   } else if (milestoneProbe) {
     const { verifyMilestonePlan } = await import('./taskboard-browser.mjs')

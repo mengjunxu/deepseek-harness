@@ -1,7 +1,7 @@
 /**
  * Profile-named Codex one-shot subagent provider. Every accepted run starts a
  * fresh official package-local Codex wrapper with `app-server --stdio` in the
- * delegating Session's workspace and publishes only after an ephemeral thread exists.
+ * delegating Session's workspace and publishes only after Codex confirms the requested thread mode.
  *
  * @module @deepseek-ai/dsh-subagent-codex
  */
@@ -61,7 +61,7 @@ export const Config: z<Config> = z.object({
 type ResolvedConfig = Omit<Required<Config>, 'model'> & Pick<Config, 'model'>
 
 class CodexProvider implements SubagentProvider {
-  readonly capabilities: SubagentCapabilities = NO_START_CAPABILITIES
+  readonly capabilities: SubagentCapabilities = { ...NO_START_CAPABILITIES, persistNativeThread: true, resumeNativeThread: true }
   readonly inheritsParentContext = false
   readonly usesParentCwd = true
 

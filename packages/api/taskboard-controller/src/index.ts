@@ -35,7 +35,7 @@ import type {
   TaskCommand, TaskRelations, TaskCommentCommand, TaskDeliveryDetail, TaskDetail, TaskId,
   TaskInteractionReply, TaskOrderCommand, TaskPendingInteraction, TaskReceipt, TaskRequirements, TaskRequirementsCommand,
   ModelReviewAttempt, ModelReviewCommand, TaskReviewCommand, RunTaskSpec, TaskRunInputSnapshot,
-  NativeTaskExecutor, TaskStartCommand, TaskStartReceipt, TaskStopCommand, TaskView, WorkspaceInspection,
+  NativeTaskExecutor, TaskRunSummary, TaskStartCommand, TaskStartReceipt, TaskStopCommand, TaskView, WorkspaceInspection,
   TaskboardCard, TaskboardExecutionRoute, TaskboardInbox, TaskboardRestore,
 } from './types.ts'
 
@@ -82,7 +82,7 @@ interface ExecutionConfig {
   env?: Record<string, string>
   /** Absolute SDK profile overlays applied before the required permission services. */
   patches?: string[]
-  /** Absolute SDK overlays registering the named native adapter for fresh Runs. */
+  /** Absolute SDK overlays registering the named native adapter for authorized Runs. */
   nativeExecutors?: Partial<Record<NativeTaskExecutor, string>>
 }
 
@@ -379,14 +379,21 @@ export default class TaskboardController extends TypertRemoteService {
             throw new Error('queued Run SDK patch contents changed')
           }
           const { projectId, taskId, mode, previousRun } = run.admission
+          let resumeNativeThread: TaskRunSummary['nativeCheckpoint']
           if (mode === 'resume' && previousRun) {
             const prior = this.domain.table('runs').get(previousRun)
             if (!prior || prior.admission.projectId !== projectId || prior.admission.taskId !== taskId) throw new Error('missing prior Run')
+            if (executor === 'codex') {
+              if (!prior.nativeCheckpoint || !prior.admission.authorization?.persistNativeThread) throw new Error('missing retained native turn')
+              resumeNativeThread = prior.nativeCheckpoint
+            }
             await verifyRestoredSession(prior, this.lifetime.signal)
           }
           return {
             cwd: session.workspace, dshHome: session.home, provider: config.provider, model: config.model,
             env: { ...scrubbedParentEnv(), ...config.env },
+            ...(resumeNativeThread && { resumeNativeThread }),
+            ...(run.admission.authorization?.persistNativeThread && { persistNativeThread: true as const }),
             ...(executor !== 'dsh-sdk' && { nativeExecutor: executor }),
             ...(patches && { patches }),
             ...config.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: config.requestTimeoutMs },
@@ -508,14 +515,18 @@ export default class TaskboardController extends TypertRemoteService {
       if (expected && (expected.provider !== config.provider || expected.model !== config.model)) {
         throw new Error('SDK provider or model changed. Reopen the Run confirmation.')
       }
+      if (parsed.persistNativeThread && parsed.nativeExecutor !== 'codex') throw new Error('thread retention requires Codex')
       if (parsed.nativeExecutor && !expected) throw new Error('native execution requires explicit Run confirmation')
-      if (mode === 'resume' && parsed.nativeExecutor) throw new Error('native executors require a fresh Run')
+      if (mode === 'resume' && parsed.nativeExecutor && !parsed.persistNativeThread) throw new Error('native continuation requires explicit Codex selection and thread retention')
       if (mode === 'resume' && (!previousRun || !confirmation)) {
         throw new Error('Session continuation requires a prior Run and its confirmed directory')
       }
       const previous = mode === 'resume' && previousRun ? this.priorRun(projectId, taskId, previousRun) : null
       const prior = previous?.admission
-      if (prior?.authorization && prior.authorization.executor !== 'dsh-sdk') throw new Error('native executors require a fresh Run')
+      if (mode === 'resume' && parsed.persistNativeThread && (!previous?.nativeCheckpoint || !prior?.authorization?.persistNativeThread)) {
+        throw new Error('Codex continuation requires a retained previous Run and completed native turn')
+      }
+      if (prior?.authorization && prior.authorization.executor !== 'dsh-sdk' && !parsed.persistNativeThread) throw new Error('native continuation requires explicit Codex selection and thread retention')
       const executor = parsed.nativeExecutor ?? 'dsh-sdk'
       const compatibility = runtimeCompatibility(config)
       if (prior && (prior.configurationRef !== config.reference || prior.session.compatibility !== compatibility
@@ -535,7 +546,7 @@ export default class TaskboardController extends TypertRemoteService {
         projectId, taskId, commandId, expectedVersion, previousRun, runId, runtimeId: randomUUID(),
         ...(parsed.whenReady && { whenReady: parsed.whenReady }), mode, configurationRef: config.reference, model: config.model,
         ...(parsed.confirmedScript && { projectScript: parsed.confirmedScript }),
-        authorization: { executor, routeSelection: expected ? 'operator-confirmed' : 'deployment-default' },
+        authorization: { executor, ...(parsed.persistNativeThread && { persistNativeThread: parsed.persistNativeThread }), routeSelection: expected ? 'operator-confirmed' : 'deployment-default' },
         ...patchDigest !== undefined && { sdkPatchDigest: patchDigest }, materials, feedback: [],
         workspace: { directory, branch, baseline },
         session: prior?.session ?? {
@@ -924,6 +935,7 @@ export default class TaskboardController extends TypertRemoteService {
         ...run.sessionNotIncluded && { sessionNotIncluded: run.sessionNotIncluded },
         lastEvent: run.lastEvent ?? null,
         ...(run.nativeActivity && { nativeActivity: run.nativeActivity }),
+        ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
         interactions: run.interactions.map(({ kind, requestId, state }) => ({ kind, requestId, state })),
         ...(a.whenReady && { whenReady: a.whenReady }), mode: a.mode, materialReferences: a.materials.map(m => m.reference),
         inputAttemptedAt: run.inputAttemptedAt ?? null,

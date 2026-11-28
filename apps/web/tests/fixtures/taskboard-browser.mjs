@@ -135,6 +135,28 @@ export function queueNativeRun(url, cookie, directory, executor) {
     const choice = start.getByRole('button', { name: executor, exact: true })
     await choice.click()
     assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+    if (executor === 'Codex') {
+      const retention = start.getByRole('checkbox', { name: 'Save this Codex conversation on this device' })
+      assert.equal(await retention.isChecked(), false)
+      await retention.check()
+    }
+    await start.getByRole('button', { name: 'Queue run' }).click()
+    await start.waitFor({ state: 'detached' })
+  })
+}
+
+/** Authorize continuation of the retained native turn from the original task. */
+export function continueCodexRun(url, cookie) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
+    await board.getByRole('region', { name: 'To do', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
+    await board.getByRole('button', { name: 'Start run' }).click()
+    const start = page.getByRole('dialog', { name: 'Start run', exact: true })
+    await start.getByRole('button', { name: 'Codex', exact: true }).click()
+    const resume = start.getByRole('button', { name: 'Continue previous session' })
+    assert.equal(await resume.isEnabled(), false)
+    await start.getByRole('checkbox', { name: 'Save this Codex conversation on this device' }).check()
+    await resume.click()
     await start.getByRole('button', { name: 'Queue run' }).click()
     await start.waitFor({ state: 'detached' })
   })

@@ -24,7 +24,7 @@ export interface RunActions {
   downloadRunSpec: (spec: RunTaskSpec) => Promise<boolean>
   getRunSpec: (projectId: ProjectId, taskId: TaskId, runId: TaskRunId) => Promise<RunTaskSpec>
   inspectRun: (task: TaskView, previous: TaskRunSummary | undefined, resume: boolean) => Promise<WorkspaceInspection>
-  startRun: (task: TaskView, input: Pick<TaskStartCommand, 'mode' | 'previousRun' | 'confirmation' | 'materials' | 'whenReady' | 'confirmedRoute' | 'confirmedScript' | 'nativeExecutor'>) => Promise<boolean>
+  startRun: (task: TaskView, input: Pick<TaskStartCommand, 'mode' | 'previousRun' | 'confirmation' | 'materials' | 'whenReady' | 'confirmedRoute' | 'confirmedScript' | 'nativeExecutor' | 'persistNativeThread'>) => Promise<boolean>
   stopRun: (task: TaskView, runId: TaskRunId, force: boolean) => Promise<boolean>
   cancelRun: (task: TaskView, runId: TaskRunId) => Promise<boolean>
   recheckRun: (task: TaskView, runId: TaskRunId) => Promise<boolean>
@@ -35,6 +35,10 @@ function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
   const kinds = Object.keys(run.nativeActivity) as (keyof NonNullable<TaskRunSummary['nativeActivity']>)[]
   return <details className={css.history}>
     <summary>{t('native.heading')}</summary>
+    {run.nativeCheckpoint && <dl className={css.facts}>
+      <dt>{t('nativeThreadId')}</dt><dd><code>{run.nativeCheckpoint.threadId}</code></dd>
+      <dt>{t('nativeTurnId')}</dt><dd><code>{run.nativeCheckpoint.turnId}</code></dd>
+    </dl>}
     {kinds.length ? <dl className={css.facts}>{kinds.map(kind =>
       <Fragment key={kind}><dt>{t(`native.${kind}`)}</dt><dd>{run.nativeActivity?.[kind]}</dd></Fragment>)}</dl>
       : <p>{t('native.empty')}</p>}
@@ -92,6 +96,7 @@ function RunInputDialog({ projectId, taskId, runId, actions, t, close }: {
         <summary>{t('startAuthorization')}</summary>
         <dl className={css.facts}>
           <dt>{t('executor')}</dt><dd>{t(spec.authorization.executor === 'dsh-sdk' ? 'sdkExecutor' : spec.authorization.executor)}</dd>
+          {spec.authorization.persistNativeThread && <><dt>{t('retainCodexThread')}</dt><dd>{t('operator-confirmed')}</dd></>}
           <dt>{t('modelRoute')}</dt><dd>{t(spec.authorization.routeSelection)}</dd>
           <dt>{t('authorizedScope')}</dt><dd>{t(spec.authorization.scope)}</dd>
           <dt>{t('authorizedAt')}</dt><dd><time dateTime={spec.authorization.authorizedAt}>
@@ -130,6 +135,7 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
 }) {
   const [mode, setMode] = useState<WorkspaceMode>('original')
   const [executor, setExecutor] = useState<'dsh-sdk' | NativeTaskExecutor>('dsh-sdk')
+  const [persistNativeThread, setPersistNativeThread] = useState(false)
   const [whenReady, setWhenReady] = useState(false)
   const [seen, setSeen] = useState<WorkspaceInspection>()
   const [failed, setFailed] = useState(false)
@@ -192,6 +198,7 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
     setBusy(true)
     try {
       if (await startRun(selected.task, {
+        ...(executor === 'codex' && persistNativeThread && { persistNativeThread: true }),
         ...(executor !== 'dsh-sdk' && { nativeExecutor: executor }),
         confirmedRoute: { provider, model }, ...(selected.route.projectScript && { confirmedScript: selected.route.projectScript }),
         ...(whenReady && mode === 'isolated' && { whenReady: true as const }),
@@ -206,18 +213,19 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
         {!!selected.route.nativeExecutors?.length && <div className={css.controls} role="group" aria-label={t('executor')}>
           {(['dsh-sdk', ...selected.route.nativeExecutors] as const).map(option => <Pill key={option}
             active={executor === option} aria-pressed={executor === option}
-            onClick={() => { setExecutor(option); if (option !== 'dsh-sdk' && mode === 'resume') inspect('original') }}>
+            onClick={() => { setExecutor(option); if (option !== 'codex') setPersistNativeThread(false); if (option !== executor && mode === 'resume') inspect('original') }}>
             {t(option === 'dsh-sdk' ? 'sdkExecutor' : option)}
           </Pill>)}
         </div>}
         <div className={css.controls} role="group" aria-label={t('executionDirectory')}>
           {(['original', 'isolated', 'resume'] as const).map(option => (
             <Pill key={option} active={mode === option} aria-pressed={mode === option}
-              disabled={(option === 'resume' && (!selected.previous?.receipt || executor !== 'dsh-sdk'
-                || (selected.previous.authorization?.executor ?? 'dsh-sdk') !== 'dsh-sdk')) || (option === 'isolated' && !seen?.repository)}
+              disabled={(option === 'resume' && (!selected.previous?.receipt || (selected.previous.authorization?.executor ?? 'dsh-sdk') !== executor
+                || (executor !== 'dsh-sdk' && !(executor === 'codex' && persistNativeThread && selected.previous.nativeCheckpoint)))) || (option === 'isolated' && !seen?.repository)}
               onClick={() => { if (option !== mode) inspect(option) }}>{t(option)}</Pill>
           ))}
         </div>
+        {executor === 'codex' && <Checkbox checked={persistNativeThread} onChange={(checked) => { setPersistNativeThread(checked); if (!checked && mode === 'resume') inspect('original') }} label={t('retainCodexThread')} />}
         {executor !== 'dsh-sdk' && <p>{t('nativePolicy')}</p>}
         <p>{selected.route.provider && selected.route.model && routeLabel({ provider: selected.route.provider, model: selected.route.model }, executor, t)} · {t('revision')} {selected.task.revision}</p>
         {selected.route.projectScript && <p><strong>{t('projectScript')}</strong> · {projectScriptLabel(selected.route.projectScript)}</p>}

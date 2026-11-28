@@ -7,13 +7,17 @@
  * @module @deepseek-ai/dsh-subagent-codex/wire
  */
 
+import { realpath } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { NativeActivityKind, SubagentResult } from '@deepseek-ai/dsh-subagent'
 import { JsonRpcLineTransport } from '@deepseek-ai/dsh-sdk-protocol'
 import type { CodexPermissionMode } from './run.ts'
 
 type JsonObject = Record<string, unknown>
+type NativeCheckpoint = NonNullable<SubagentResult['nativeCheckpoint']>
 
 /** Product facts owned by the Codex wire after publication. */
 export interface CodexWireFailureFacts {
@@ -53,6 +57,19 @@ function object(value: unknown, label: string): JsonObject {
     throw new Error(`subagent-codex: app-server returned invalid ${label}`)
   }
   return value as JsonObject
+}
+
+async function verifyNativePosition(response: unknown, directory: string, checkpoint: NativeCheckpoint): Promise<void> {
+  const thread = object(object(response, 'thread response').thread, 'retained thread')
+  const latest = Array.isArray(thread.turns) ? object(thread.turns.at(-1), 'latest native turn') : undefined
+  const items = Array.isArray(latest?.items) ? latest.items.map((item: unknown) => object(item, 'history item')) : []
+  if (thread.id !== checkpoint.threadId || thread.ephemeral !== false || latest?.id !== checkpoint.turnId
+    || latest.status !== 'completed'
+    || !items.some(item => item.type === 'userMessage')
+    || !items.some(item => item.type === 'agentMessage' && typeof item.text === 'string' && item.text.trim())
+    || typeof thread.cwd !== 'string' || !isAbsolute(thread.cwd) || await realpath(thread.cwd) !== directory) {
+    throw new Error('subagent-codex: recorded native history or workspace does not match')
+  }
 }
 
 function string(value: unknown, label: string): string {
@@ -190,7 +207,7 @@ async function raceAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T
 }
 
 /**
- * One app-server connection and its single ephemeral thread/turn.
+ * One app-server connection and its single thread and turn.
  *
  * The class deliberately exposes no generic request surface. Supporting
  * another product method must first become part of the provider contract.
@@ -232,6 +249,7 @@ export class CodexAppServerWire {
     private readonly permissionMode: CodexPermissionMode,
     private readonly model?: string,
     private readonly onNativeActivity?: (kind: NativeActivityKind) => void,
+    private readonly persistNativeThread = false,
   ) {
     this.transport = new JsonRpcLineTransport(input, output)
     // Fatal protocol state can arrive after the current guarded operation has
@@ -288,21 +306,40 @@ export class CodexAppServerWire {
   }
 
   /**
-   * Create the run's private ephemeral thread and retain its identity.
+   * Open the authorized thread before any turn input can be sent.
+   * @param checkpoint - provider position authorized for continuation.
    * @param cwd - parent Session workspace.
    * @param signal - unpublished-start cancellation.
    */
-  async startThread(cwd: string, signal: AbortSignal): Promise<void> {
+  async startThread(cwd: string, signal: AbortSignal, checkpoint?: NativeCheckpoint): Promise<void> {
+    if (checkpoint) {
+      const directory = await realpath(cwd)
+      const threadId = checkpoint.threadId
+      const record = await this.guarded(this.transport.request('thread/read', { threadId, includeTurns: true }, signal), signal)
+      await verifyNativePosition(record, directory, checkpoint)
+      const resumed = object(await this.guarded(this.transport.request('thread/resume', {
+        threadId, cwd: directory, ...this.model === undefined ? {} : { model: this.model },
+        ...THREAD_PERMISSION_PARAMS[this.permissionMode],
+      }, signal), signal), 'thread/resume response')
+      await verifyNativePosition(resumed, directory, checkpoint)
+      if (typeof resumed.cwd !== 'string' || !isAbsolute(resumed.cwd) || await realpath(resumed.cwd) !== directory) {
+        throw new Error('subagent-codex: resumed workspace does not match')
+      }
+      this.threadId = threadId
+      return
+    }
+    const ephemeral = !this.persistNativeThread
     const response = object(await this.guarded(this.transport.request('thread/start', {
       cwd,
-      ephemeral: true,
+      ephemeral,
       ...this.model === undefined ? {} : { model: this.model },
       ...THREAD_PERMISSION_PARAMS[this.permissionMode],
     }, signal), signal), 'thread/start response')
     const thread = object(response.thread, 'thread/start thread')
     const id = string(thread.id, 'thread/start thread id')
-    if (thread.ephemeral !== true) {
-      throw new Error('subagent-codex: app-server did not create an ephemeral thread')
+    if (thread.ephemeral !== ephemeral) {
+      const requested = this.persistNativeThread ? 'a persistent' : 'an ephemeral'
+      throw new Error(`subagent-codex: app-server did not create ${requested} thread`)
     }
     this.threadId = id
   }
@@ -324,13 +361,15 @@ export class CodexAppServerWire {
     }>()
     this.turnCompleted = completion
     const threadId = this.threadId as string
+    let turnId: string
     try {
       const response = object(await this.guarded(this.transport.request('turn/start', {
         threadId,
         input: texts.map(text => ({ type: 'text', text, text_elements: [] })),
       }, signal), signal), 'turn/start response')
       const turn = object(response.turn, 'turn/start turn')
-      this.commitTurnId(string(turn.id, 'turn/start turn id'))
+      turnId = string(turn.id, 'turn/start turn id')
+      this.commitTurnId(turnId)
     } catch (error: unknown) {
       this.recordFailure({ stage: 'turn-start', category: 'unknown' })
       throw error
@@ -376,6 +415,16 @@ export class CodexAppServerWire {
     if (output.length === 0) {
       this.recordFailure({ stage: 'turn', category: 'invalid-result' })
       throw new Error('subagent-codex: Codex completed without a final answer')
+    }
+    if (this.persistNativeThread) {
+      return {
+        output,
+        stopReason: 'completed',
+        nativeCheckpoint: {
+          threadId: brandString<NativeCheckpoint['threadId']>(threadId),
+          turnId: brandString<NativeCheckpoint['turnId']>(turnId),
+        },
+      }
     }
     return { output, stopReason: 'completed' }
   }

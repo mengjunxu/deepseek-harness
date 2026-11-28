@@ -253,7 +253,9 @@ export interface TaskStopCommand extends TaskCommand {
 
 /** Queue a fresh Session or explicitly reopen the preceding Run's Session in the same workspace. */
 export interface TaskStartCommand extends TaskCommand {
-  /** Omission authorizes the SDK model loop. A native selection authorizes one fresh invocation. */
+  /** Authorize local Codex history retention for this invocation, including a selected continuation. */
+  persistNativeThread?: true | undefined
+  /** Omission authorizes the SDK model loop. A native selection authorizes one invocation. */
   nativeExecutor?: NativeTaskExecutor | undefined
   /** Provider and model shown for confirmation, when supplied by the caller. */
   confirmedRoute?: TaskboardSdkRoute | undefined
@@ -335,6 +337,7 @@ export interface TaskRunCheckpoint {
 /** Execution projection for the project detail page. */
 export interface TaskRunSummary {
   /** Counts of native protocol observations collected before the executor returned. */
+  nativeCheckpoint?: { threadId: Branded<'NativeThreadId'>; turnId: Branded<'NativeTurnId'> }
   nativeActivity?: Partial<Record<NativeActivityKind, number>>
   /** Operator start command and its route choice, when recorded by the admitting Host. */
   authorization?: TaskRunAuthorization
@@ -375,6 +378,7 @@ export interface TaskRunAuthorization {
   authorizedAt: string
   taskVersion: number
   executor: 'dsh-sdk' | NativeTaskExecutor
+  persistNativeThread?: true | undefined
   routeSelection: 'operator-confirmed' | 'deployment-default'
   scope: 'queue-once' | 'when-ready-once'
 }

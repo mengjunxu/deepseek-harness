@@ -41,7 +41,7 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
       const { startResponsesFixture } = await import('../../../../packages/subagent/subagent-codex/tests/responses-fixture.ts')
       fixture = await startResponsesFixture(fileAccess
         ? [codexFileCall(fileAccess), { kind: 'complete', text: fileReport(fileAccess) }]
-        : reports.map(text => text === null ? { kind: 'hold' } : { kind: 'complete', text }))
+        : [...reports, reports[0]].map(text => text === null ? { kind: 'hold' } : { kind: 'complete', text }))
       const home = join(root, 'codex')
       await mkdir(home)
       await writeFile(join(home, 'config.toml'), [
@@ -97,6 +97,11 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
       const text = typeof result === 'string' ? result : JSON.stringify(result)
       if (fileAccess === 'deny') assert.match(text, /denied|reject|cancel|approval policy|not allowed|permission/i)
       else assert.doesNotMatch(text, /denied|reject|cancel|error|failed/i)
+    }, confirmContinuation(feedback) {
+      assert.equal(fixture.requests.length, 4)
+      const input = fixture.requests[3].body.input
+      assert.ok(input.some(item => item.role === 'assistant' && item.content.some(block => block.text === reports[0])))
+      assert.ok(input.some(item => item.role === 'user' && item.content.some(block => block.text?.includes(feedback))))
     }, confirmRequests() {
       assert.deepEqual(fixture.requests.map(request => request.path), Array(3).fill(executor === 'codex' ? '/v1/responses' : '/v1/chat/completions'))
       assert.ok(fixture.requests.every(request => JSON.stringify(request.body).includes('Complete this task in the supplied workspace')))
@@ -116,9 +121,13 @@ export async function nativeSession(root, id) {
     try {
       const { events } = await reader.read(0)
       const header = { type: 'session', ...reader.header, id: '{{session:1}}', createdAt: 1, cwd: '{{cwd}}' }
+      const messages = new Map()
       return [header, ...events.map(({ type, data }) => {
         if (type !== 'agent/inbox/spliced') return { type, data }
-        return { type, data: { ...data, inserted: data.inserted.map(message => ({ ...message, id: '{{message:1}}' })) } }
+        return { type, data: { ...data, inserted: data.inserted.map(message => {
+          if (!messages.has(message.id)) messages.set(message.id, '{{message:' + (messages.size + 1) + '}}')
+          return { ...message, id: messages.get(message.id) }
+        }) } }
       })]
     } finally { await reader.close() }
   } finally { await ctx.fiber.dispose() }

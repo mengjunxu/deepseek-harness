@@ -78,9 +78,11 @@ Web Host 通过已认证的 `taskboard` Remote 命名空间提供项目绑定、
 
 将 Codex 或 ACP 适配器安装在 SDK Loader 可解析的位置。在 Web Host 上把 `execution.nativeExecutors.codex` 或 `execution.nativeExecutors.codely` 设为对应 SDK 补丁的绝对路径。每份补丁按相应名称注册一个 Provider。Codex 使用 `@deepseek-ai/dsh-subagent-codex`，设置 `permissionMode: never`。Codely 使用 `@deepseek-ai/dsh-subagent-acp`，配置 `providerName: codely`、已安装的 `codely` 命令、`--experimental-acp`、`--path-policy strict` 和 `permission: reject`。工作台要求适配器声明 `usesParentCwd`，若 ACP 部署覆盖工作目录，会在启动子进程前拒绝执行。原生模型、凭据和文件权限由该部署配置。
 
-在启动窗口选择执行器，或调用 `startRun` 时一起传入执行器名称 `nativeExecutor` 和 `confirmedRoute`。Host 保存本次选择，并在派发时再次核对补丁内容。每次授权启动一个新的原生会话，使用 SDK 记录的输入。结构化交付进入项目检查和人工验收。适配器不可用、执行失败或报告格式无效都会使 Run 失败。停止后可通过新的 Run 继续任务。
+在启动窗口选择执行器，或调用 `startRun` 时一起传入执行器名称 `nativeExecutor` 和 `confirmedRoute`。Host 保存本次选择，并在派发时再次核对补丁内容。每次授权执行一次 SDK 记录的输入。结构化交付进入项目检查和人工验收。适配器不可用、执行失败或报告格式无效都会使 Run 失败。停止后可通过新的 Run 继续任务。
 
 原生适配器返回后，SDK 会在校验交付前把工具和权限计数写入当前 Run。Host 重启和备份恢复后可继续查看。SDK 中断时可能来不及保存摘要。
+
+显式确认 Codex Run 时传入 `persistNativeThread: true` 可在执行器设备上保留对话。SDK 在当前租约下将已完成原生轮次和工具计数一起保存。Run 历史与备份将线程、轮次 ID 与启动授权、工作目录关联。备份仅保存指向原生历史的引用。续接时须再次确认 Codex 和留存授权，传入 `mode: resume`、前序 Run 与原目录检查结果。适配器读取并恢复持久线程，核对最近完成轮次后发送本次输入。
 
 ### 升级或回退
 

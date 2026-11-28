@@ -29,6 +29,8 @@ kind: "package-reference"
 
 传入 `onNativeActivity` 可从支持此回调的原生提供方接收工具和权限类别。 浏览器端可从 `@deepseek-ai/dsh-subagent/client` 导入类别类型 `NativeActivityKind`。
 
+对于声明支持 `persistNativeThread` 的提供方，宿主可在单次运行时请求留存线程。留存运行成功后返回该提供方的本地回执 `nativeCheckpoint`。Codex 的留存和查询方式见[提供方说明](../subagent-codex/README.zh.md)。
+
 本包是每个委派组合都共享的约定。你通过把服务与一个或多个提供方后端以及面向模型的委派工具一起挂载来启用它；此后 agent 即可委派工作，服务会把每个请求路由到具名提供方。
 
 ### 启用委派

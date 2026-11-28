@@ -311,7 +311,7 @@ interface ExecutionConfig {
   env?: Record<string, string>
   /** Absolute SDK profile overlays applied before the required permission services. */
   patches?: string[]
-  /** Absolute SDK overlays registering the named native adapter for fresh Runs. */
+  /** Absolute SDK overlays registering the named native adapter for authorized Runs. */
   nativeExecutors?: Partial<Record<NativeTaskExecutor, string>>
 }
 

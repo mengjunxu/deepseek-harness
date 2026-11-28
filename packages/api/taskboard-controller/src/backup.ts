@@ -10,7 +10,7 @@ import { checkRelations } from './relations.ts'
 import { startCommand, taskboardDomain, type TaskRecord } from './domain.ts'
 import { operatorStartFingerprint, reviewFingerprint } from './execution.ts'
 import { continuesSession, matchesWorkspace, runAuthorization, validationResults, verifyCriteria,
-  verifyReviewEvidence, verifyReturnAssessment, verifyProjectCheck,
+  verifyNativeSuccessor, verifyReviewEvidence, verifyReturnAssessment, verifyProjectCheck,
   type SavedTaskRun, type TaskDelivery, type TaskReview } from './execution-domain.ts'
 import type { CommandId, DeliveryId, ProjectId, TaskboardRestore, TaskId, TaskRunId } from './types.ts'
 
@@ -84,12 +84,14 @@ function validateRunHistory(task: TaskRecord, runs: ReadonlyMap<TaskRunId, Saved
     if (point && (!latest || point.runId !== latest.admission.runId || point.sessionId !== latest.admission.session.sessionId
       || point.revision !== latest.taskRevision || (point.receipt !== null && point.receipt !== latest.receipt)
       || !isDeepStrictEqual(point.lastEvent, latest.lastEvent ?? null))) throw new Error('backup has an inconsistent Run checkpoint')
-    if (current.mode === 'resume' ? !latest || !continuesSession(latest.admission, current)
+    if (current.mode === 'resume' ? !latest || (current.authorization?.executor === 'codex' && !latest.nativeCheckpoint) || !continuesSession(latest.admission, current)
       : latest?.admission.session.sessionId === current.session.sessionId) throw new Error('backup has invalid Run history')
+    if (current.mode === 'resume' && run.nativeCheckpoint) verifyNativeSuccessor(latest?.nativeCheckpoint, run.nativeCheckpoint)
     if (current.authorization) {
       const { commandId, projectId, taskId, expectedVersion, whenReady, mode, previousRun, materials } = current
       if (!current.model || !run.workspacePlan) throw new Error('backup has incomplete Run authorization')
       const request = startCommand.parse({ commandId, projectId, taskId, expectedVersion, mode, previousRun, materials, whenReady,
+        ...(current.authorization.persistNativeThread && { persistNativeThread: true }),
         ...(current.authorization.executor !== 'dsh-sdk' && { nativeExecutor: current.authorization.executor }),
         confirmation: run.workspacePlan.confirmation, ...(current.projectScript && { confirmedScript: current.projectScript }), ...current.authorization.routeSelection === 'operator-confirmed'
           && { confirmedRoute: { provider: current.session.provider, model: current.model } } })
@@ -297,6 +299,7 @@ export class TaskboardBackup {
       revision: run.taskRevision, state: run.state, workspace: run.admission.workspace, receipt: run.receipt,
       createdAt: run.createdAt, endedAt: run.endedAt, endReason: run.endReason,
       ...(run.nativeActivity && { nativeActivity: run.nativeActivity }),
+      ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
       lastEvent: run.lastEvent, selectedMaterials: run.admission.materials,
     }))
     const deliveries = data.deliveries.filter(item => item.projectId === projectId)

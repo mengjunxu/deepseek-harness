@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { NativeActivityKind, SubagentResult } from '@deepseek-ai/dsh-subagent'
 import z from '@deepseek-ai/schemastery'
+import { nativeCheckpoint } from './execution-domain.ts'
 import { submitTaskDelivery } from './sdk-tools.ts'
 import { taskDeliveryToolArgs, taskReadResult } from './tool-protocol.ts'
 import type { NativeTaskExecutor } from './types.ts'
@@ -12,27 +13,28 @@ export const inject = ['subagents']
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Required by SDK startup when the Host selects a fresh native Run. */
+    /** Required by SDK startup when the Host selects a native Run. */
     taskboardNativeExecutor: NativeTaskExecutor
   }
 }
 
 /** Native provider named in the operator's saved authorization. */
-interface Config { executor: NativeTaskExecutor }
+interface Config { executor: NativeTaskExecutor; persistNativeThread?: boolean; resumeNativeThread?: string }
 
-export const Config: z<Config> = z.object({ executor: z.union(['codex', 'codely'] as const).required() })
+export const Config: z<Config> = z.object({ resumeNativeThread: z.string(), persistNativeThread: z.boolean(), executor: z.union(['codex', 'codely'] as const).required() })
 
 /** Execute the SDK root input once, await child disposal, and submit validated evidence for human review.
  * @param ctx - SDK profile with its named subagent provider.
  * @param config - native executor confirmed at Run admission.
  */
-export function apply(ctx: Context, { executor }: Config): void {
+export function apply(ctx: Context, { executor, persistNativeThread, resumeNativeThread }: Config): void {
+  const prior = resumeNativeThread ? nativeCheckpoint.parse(JSON.parse(resumeNativeThread)) : undefined
   let started = false
   ctx.on('agent/pre-step', async ({ agent, turn, step, messages, signal }, next) => {
     const decision = await next()
     if (decision.kind === 'reject') return decision
     const [input] = messages
-    if (started || turn !== 1 || step !== 1 || messages.length !== 1 || input?.content.length !== 1 || input.content[0]?.type !== 'text') {
+    if (started || (!prior && turn !== 1) || step !== 1 || messages.length !== 1 || input?.content.length !== 1 || input.content[0]?.type !== 'text') {
       throw new Error('Taskboard native execution requires one fresh SDK input')
     }
     const host = ctx.get('sdkHost')
@@ -43,6 +45,8 @@ export function apply(ctx: Context, { executor }: Config): void {
     started = true
     const counts: Partial<Record<NativeActivityKind, number>> = {}
     const run = await ctx.subagents.start(executor, { parent: agent, prompt: [...input.content], signal,
+      ...(prior && { resumeNativeThread: prior }),
+      ...(persistNativeThread && { persistNativeThread: true }),
       onNativeActivity(kind) { counts[kind] = (counts[kind] ?? 0) + 1 },
     })
     let result: SubagentResult
@@ -53,7 +57,9 @@ export function apply(ctx: Context, { executor }: Config): void {
     }
     signal.throwIfAborted()
     const callId = ToolCallId(input.id)
-    await host.callHostTool(agent, callId, 'taskboard/native-activity', counts, signal)
+    const checkpoint = persistNativeThread && result.stopReason === 'completed' ? result.nativeCheckpoint : undefined
+    await host.callHostTool(agent, callId, 'taskboard/native-activity', checkpoint ? { counts, nativeCheckpoint: checkpoint } : counts, signal)
+    if (persistNativeThread && result.stopReason === 'completed' && !checkpoint) throw new Error('Codex did not return the requested native checkpoint')
     if (result.stopReason !== 'completed') throw new Error(`Taskboard ${executor} stopped with ${result.stopReason}`)
     const output = result.output.map(block => block.type === 'text' ? block.text : '').join('')
     let report: unknown

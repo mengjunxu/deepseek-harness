@@ -29,6 +29,8 @@ A caller that must keep work in the parent Session’s directory can check `prov
 
 Supply `onNativeActivity` to observe payload-free tool and permission categories from native providers that support it. Browser consumers can import the category type `NativeActivityKind` from `@deepseek-ai/dsh-subagent/client`.
 
+A one-shot Host caller can request thread retention from a provider that advertises `persistNativeThread`. A successful retained run includes a provider-local `nativeCheckpoint`. See the [Codex provider](../subagent-codex/README.md) for its retention and lookup rules.
+
 This package is the contract every delegation setup shares. You enable it by mounting the service together with one or more provider backends and the model-facing delegation tool; from then on, an agent can delegate work and the service routes each request to the named provider.
 
 ### Enabling delegation

@@ -8,7 +8,8 @@ import * as yaml from 'js-yaml'
 import { describe, expect, it, vi } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
-import SubagentRuntime from '@deepseek-ai/dsh-subagent'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import SubagentRuntime, { type SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import type {
@@ -909,6 +910,28 @@ describe('CodexAppServerWire', () => {
     }
   })
 
+  it.each(['advanced', 'empty', 'redirected'])('rejects a %s history or directory on reopening after a matching read', async (change) => {
+    const child = fakeChild()
+    const wire = defaultWire(child)
+    const cwd = process.cwd()
+    type Position = NonNullable<SubagentStartRequest['resumeNativeThread']>
+    const checkpoint = {
+      threadId: brandString<Position['threadId']>('thread-1'), turnId: brandString<Position['turnId']>('turn-1'),
+    }
+    const turn = { id: checkpoint.turnId, status: 'completed', items: [{ type: 'userMessage' }, { type: 'agentMessage', text: 'First answer' }] }
+    const thread = { id: checkpoint.threadId, ephemeral: false, cwd, turns: [turn] }
+    wire.start()
+    try {
+      const pending = wire.startThread(cwd, new AbortController().signal, checkpoint)
+      child.peer.respond(await child.peer.nextMethod('thread/read'), { thread })
+      const resume = await child.peer.nextMethod('thread/resume')
+      child.peer.respond(resume, { cwd: change === 'redirected' ? dirname(cwd) : cwd, thread: { ...thread,
+        turns: change === 'advanced' ? [turn, { ...turn, id: 'newer' }] : [{ ...turn, items: change === 'empty' ? [] : turn.items }],
+      } })
+      await expect(pending).rejects.toThrow('does not match')
+    } finally { wire.close() }
+  })
+
   it('rejects invalid handshake, thread, and turn response shapes', async () => {
     {
       const child = fakeChild()
@@ -928,6 +951,20 @@ describe('CodexAppServerWire', () => {
       const frame = await child.peer.nextMethod('thread/start')
       child.peer.respond(frame, { thread: { id: 'thread-1', ephemeral: false } })
       await expect(pending).rejects.toThrow('did not create an ephemeral thread')
+      wire.close()
+    }
+    {
+      const child = fakeChild()
+      const wire = new CodexAppServerWire(
+        child.handle.stdout!, child.handle.stdin!, DEFAULT_CODEX_PERMISSION_MODE,
+        undefined, undefined, true,
+      )
+      wire.start()
+      const pending = wire.startThread('/workspace', new AbortController().signal)
+      const frame = await child.peer.nextMethod('thread/start')
+      expect(frame.params).toMatchObject({ ephemeral: false })
+      child.peer.respond(frame, { thread: { id: 'thread-1', ephemeral: true } })
+      await expect(pending).rejects.toThrow('did not create a persistent thread')
       wire.close()
     }
     {

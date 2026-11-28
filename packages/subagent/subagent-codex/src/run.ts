@@ -1,6 +1,6 @@
 /**
  * One-shot Codex child lifecycle: spawn the real app-server through the
- * subprocess seam, publish only after initialization and ephemeral thread
+ * subprocess seam, publish only after initialization and thread
  * creation, flatten post-publication failures, and dispose to whole-range
  * quiescence.
  *
@@ -220,7 +220,7 @@ export async function disposeCodexChild(
  * Start the real `codex app-server --stdio` child and publish its one-shot run.
  * @param request - resolved shared subagent request.
  * @param spec - Workspace, environment, process service, and diagnostic policy.
- * @returns the published run after initialization and ephemeral thread creation.
+ * @returns the published run after initialization and thread creation.
  */
 export async function startCodexRun(
   request: SubagentStartRequest,
@@ -253,6 +253,7 @@ export async function startCodexRun(
     spec.permissionMode,
     spec.model,
     request.onNativeActivity,
+    request.persistNativeThread || request.resumeNativeThread !== undefined,
   )
   const onStderr = (chunk: Buffer | string): void => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
@@ -318,7 +319,7 @@ export async function startCodexRun(
     wire.start()
     await Promise.race([wire.initialize(request.signal), processFailure])
     startupStage = 'thread-start'
-    await Promise.race([wire.startThread(spec.cwd, request.signal), processFailure])
+    await Promise.race([wire.startThread(spec.cwd, request.signal, request.resumeNativeThread), processFailure])
   } catch (error: unknown) {
     request.signal.removeEventListener('abort', onAbort)
     const cancelledBeforeCleanup = runAbort.signal.aborted

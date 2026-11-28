@@ -9,8 +9,8 @@
   en: c3f2c833cb91228d
   zh: 3267d24936c5973f
 /deepseek-ai-dsh-subagent-codex/summary:
-  en: 2d790b5830aecb62
-  zh: 5c59141aec808188
+  en: 6d7c64b34b404aa2
+  zh: 3050534b2ceb1b8f
 /deepseek-ai-dsh-subagent-codex/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -21,14 +21,14 @@
   en: fd1a741f9ef67dd5
   zh: 6d4b6129543eeeed
 /deepseek-ai-dsh-subagent-codex/use-this-package/configuration:
-  en: 1b77d332fd04117c
-  zh: 4271e338b55c3054
+  en: c234882796b5623f
+  zh: 8133c304ff8e3695
 /deepseek-ai-dsh-subagent-codex/use-this-package/exposing-the-tool:
   en: ae49a2c17f98c205
   zh: 8cd118bdf4a6ac57
 /deepseek-ai-dsh-subagent-codex/use-this-package/what-you-get:
-  en: 59cef4518d1bf003
-  zh: c68d1c17f66e77a7
+  en: 8930253c9fbcadcc
+  zh: 7c2e88bb606d526a
 /deepseek-ai-dsh-subagent-codex/use-this-package/failure-and-recovery:
   en: 4ffe0312c5a8f722
   zh: 532a1997e9ae825b
@@ -36,14 +36,14 @@
   en: d283c5564d6697e1
   zh: 723aa78188880979
 /deepseek-ai-dsh-subagent-codex/understand-the-implementation/design-concept:
-  en: 40315dca80a4e688
-  zh: 6b12db5e1037db98
+  en: 27a3878282072cfa
+  zh: 9457524dbefa7da3
 /deepseek-ai-dsh-subagent-codex/understand-the-implementation/source-map:
   en: ff3ba333a1cbb54e
   zh: 1680115a5d1814b7
 /deepseek-ai-dsh-subagent-codex/understand-the-implementation/run-flow:
-  en: d330494dbded9388
-  zh: ab996ff8a2f8b2fa
+  en: 09268d56949dff19
+  zh: c2753a933fa5f0a4
 /deepseek-ai-dsh-subagent-codex/further-exploration:
   en: 33987c399020d3c4
   zh: e2b658259b97f6c5
@@ -54,14 +54,14 @@
   en: 1796fa78833bfc2b
   zh: d925d4c0d6c46552
 /deepseek-ai-dsh-subagent-codex/model-experience/child-request/what-the-model-sees:
-  en: eb7be1567ceff373
-  zh: bec1a36af27bd3e9
+  en: 99c571f122fe4dc5
+  zh: 415f5664d7d8bd8c
 /deepseek-ai-dsh-subagent-codex/model-experience/child-request/token-effect:
   en: 7812d203a360434a
   zh: 52c8b9a0cbfe39c3
 /deepseek-ai-dsh-subagent-codex/model-experience/child-request/kv-cache-effect:
-  en: cd1fb7e2382ad2a2
-  zh: 2646d4b03a2e7220
+  en: 2b1c018001bd16a3
+  zh: b909209976ff10a6
 /deepseek-ai-dsh-subagent-codex/model-experience/parent-scheduling-and-results-indirectly:
   en: 4c391bb16e3cd380
   zh: ab3847efe35fa6dc
@@ -75,8 +75,8 @@
   en: fdbb7dcbf8b37f2b
   zh: c7bcbf1e91ffe1d4
 /deepseek-ai-dsh-subagent-codex/known-limitations-and-deferred-work:
-  en: 4716f8c13e7f1f24
-  zh: ab1e66bc56cde32c
+  en: 91f7c9240adaa4db
+  zh: dab4f6313953cf19
 /deepseek-ai-dsh-subagent-codex/known-limitations-and-deferred-work/dev-note:
   en: 7ab7eb087a0e3abb
   zh: 5f3d74e7ad285e36
