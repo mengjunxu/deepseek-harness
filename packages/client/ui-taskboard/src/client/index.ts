@@ -1,7 +1,8 @@
 /** Register the Taskboard navigation and main panel in the existing Web frame. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { CommandId, ProjectId, TaskId, TaskView } from '@deepseek-ai/dsh-api-taskboard-controller/types'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { CommandId, ProjectId, TaskId, TaskRunAuthorization, TaskView } from '@deepseek-ai/dsh-api-taskboard-controller/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -55,6 +56,9 @@ export function apply(ctx: Context): void {
     inbox: () => requireValue(remote.inbox()),
     changes: signal => remote.watchChanges(signal),
   })
+  const defaultExecutor = createSnapshotStore<TaskRunAuthorization['executor']>('dsh-sdk', {
+    persist: { name: 'dsh.taskboard.defaultExecutor' },
+  })
   const operations = { plan: remote.planTask, archive: remote.archiveTask, reopen: remote.reopenTask, cancelTask: remote.cancelTask }
   const download = (filename: string, read: () => string | Promise<string>) => source.mutate(async () => {
     const href = URL.createObjectURL(new Blob([await read()], { type: 'application/json' }))
@@ -65,6 +69,7 @@ export function apply(ctx: Context): void {
     setTimeout(() => { URL.revokeObjectURL(href) }, 0)
   })
   const actions: TaskboardPageActions = {
+    setDefaultExecutor: (value) => { defaultExecutor.set(value) },
     members: projectId => requireValue(remote.projectMembers(projectId)),
     createMember: input => source.mutate(async () => { await requireValue(remote.createMember(input)) }),
     changeMember: input => source.mutate(async () => { await requireValue(remote.changeMember(input)) }),
@@ -154,7 +159,7 @@ export function apply(ctx: Context): void {
     name: 'sidebar.panellist', id: panelId, order: 15, label: () => t('title'),
   }, SidebarIcon))
   ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main', key: panelId, locale: ns, inject: () => ({ ...source, ...actions }),
+    name: 'main', key: panelId, locale: ns, inject: () => ({ ...source, hooks: { ...source.hooks, defaultExecutor }, ...actions }),
   }, TaskboardPage))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'taskboard.notice', locale: ns,

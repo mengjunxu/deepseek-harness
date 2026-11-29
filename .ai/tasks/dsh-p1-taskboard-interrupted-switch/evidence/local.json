@@ -1,0 +1,100 @@
+{
+  "checkedAt": "2026-11-29T17:54:29+08:00",
+  "platform": "macOS arm64",
+  "browser": "Chromium",
+  "modelEndpoints": "loopback Responses and Chat Completions",
+  "sourceResults": [
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codely",
+        "codex"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    }
+  ],
+  "installedVersion": "0.1.7-rc.2",
+  "installedResults": [
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "freshSessions": 2,
+      "crossExecutorResumeRejected": true,
+      "linkedDeliveryVersion": 1,
+      "decisions": [
+        "return"
+      ],
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codely",
+        "codex"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    }
+  ],
+  "tarballs": 334,
+  "tarballSetSha256": "2da41d74bffc1bd9c329c9716e5995c2b4af640a4188ccf5d330a6ac5bac2772",
+  "fixtureSha256": {
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "f6056a8c524077fca4265a87d675ddf16ba9104f55c57df8e3b27e5609c2a7f0",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "3007ddf29110b59253d9691850e329b2e4f7076213a2b9e23b918c40ffcd1d96",
+    "apps/web/tests/fixtures/taskboard-native.mjs": "991d77415e5487780564b636e7dcfd6ccab7626044ca748153181fec2cb6d52c",
+    "scripts/release/verify-packed-install.ts": "5e4aaa445659c79579d466c27919771510fafc6be10ff74c7c3033fdabb97f5e"
+  }
+}

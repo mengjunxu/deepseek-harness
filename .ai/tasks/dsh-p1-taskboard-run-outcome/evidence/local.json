@@ -1,0 +1,74 @@
+{
+  "checkedAt": "2026-11-29T18:10:25+08:00",
+  "runVersion": "0.1.7-rc.2",
+  "tarballSha256": {
+    "deepseek-ai-dsh-client-ui-taskboard-0.1.7-rc.2.tgz": "0c91901bdbda77dcfff9b5756394f05bf47271e3e46662f9ce54532f0abfb7f6",
+    "deepseek-ai-dsh-api-taskboard-controller-0.1.7-rc.2.tgz": "ea9ffdd8fa0614b84dc7dc47bc0247ef961566c0c416e767830b18de09f38c92"
+  },
+  "source": {
+    "executors": [
+      "codex",
+      "codely"
+    ],
+    "generations": [
+      1,
+      2
+    ],
+    "exitSource": "SDK launchd resource coalition",
+    "runStates": [
+      "interrupted",
+      "finished"
+    ],
+    "deliveries": 1,
+    "restoredState": "in_review"
+  },
+  "installed": [
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "freshSessions": 2,
+      "crossExecutorResumeRejected": true,
+      "linkedDeliveryVersion": 1,
+      "decisions": [
+        "return"
+      ],
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codely",
+        "codex"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    }
+  ]
+}

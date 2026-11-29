@@ -8,5 +8,6 @@ import type { ProjectScript } from '@deepseek-ai/dsh-api-taskboard-controller/ty
  */
 export function projectScriptLabel(script: ProjectScript | undefined): string {
   if (!script) return ''
-  return typeof script === 'string' ? `npm run ${script}` : `${script.manager} run ${script.name}`
+  const { manager, name } = typeof script === 'string' ? { manager: 'npm', name: script } : script
+  return [manager, 'run', name].join(' ')
 }

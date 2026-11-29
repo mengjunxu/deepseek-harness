@@ -215,9 +215,20 @@ export const nativeActivityReport = z.union([
   nativeActivity.transform(counts => ({ counts, checkpoint: undefined })),
 ])
 
+/** Provider-neutral SDK error codes included in Taskboard history. */
+export const sdkErrorCode = z.enum(['AUTH', 'QUOTA', 'RATE_LIMIT', 'INVALID_REQUEST', 'CONTEXT_WINDOW_EXCEEDED',
+  'NO_ADAPTER', 'SERVER', 'TRANSPORT', 'TIMEOUT', 'UNKNOWN'])
+/** Provider HTTP status retained with a failed SDK turn. */
+export const httpStatus = z.number().int().min(100).max(599)
+const sdkFailure = z.union([
+  z.strictObject({ code: sdkErrorCode, status: httpStatus.optional() }),
+  z.strictObject({ code: z.enum(['BLOCKED', 'MAX_TOKENS']) }),
+])
+
 const runFields = z.strictObject({
   admission, admissionFingerprint: digest, taskRevision: positive,
   previousCheckpoint: z.strictObject({
+    delivery: z.strictObject({ id: deliveryId, version: positive, snapshot: digest }).nullable().optional(),
     runId, sessionId: identity.shape.sessionId, revision: positive, receipt: text.nullable(), lastEvent: runSessionEvent.nullable(),
   }).optional(),
   workspacePlan: workspacePlanRecord.optional(),
@@ -236,6 +247,7 @@ const runFields = z.strictObject({
   lastEvent: runSessionEvent.optional(),
   deliveryDraft: deliverySubmission.extend({ id: deliveryId, fingerprint: digest, scriptCheck: scriptCheck.optional() }).optional(),
   turnOutcome: z.enum(['finished', 'failed', 'interrupted']).optional(),
+  sdkFailure: sdkFailure.optional(),
   launchFailure: text.optional(),
   stopFailure: z.enum(['runtime-unavailable', 'deadline', 'runtime-alive', 'scope-unknown', 'scope-occupied', 'observation-failed']).optional(),
   exitEvidence: z.strictObject({ runtimeId: z.uuid(), source: text }).optional(),
@@ -253,6 +265,8 @@ export const runRecord = z.discriminatedUnion('state', [claimedRun, unclaimedRun
   && run.admission.authorization?.persistNativeThread === true), 'invalid native checkpoint owner')
   .refine(run => !run.codelyCheckpoint || (run.generation !== null && run.nativeActivity !== undefined
     && run.admission.authorization?.retainCodelyHistory === true), 'invalid Codely checkpoint owner')
+  .refine(run => !run.sdkFailure || (run.generation !== null && run.turnOutcome === 'failed' && run.state !== 'finished'),
+    'SDK failure requires a claimed Run with a failed turn')
   .refine(run => !run.deliveryDraft || !run.admission.authorization?.retainCodelyHistory || !!run.codelyCheckpoint,
     'missing verified Codely history for delivery').transform((run) => {
     // Older restores marked even a request canceled before it acquired a Session.
@@ -261,6 +275,16 @@ export const runRecord = z.discriminatedUnion('state', [claimedRun, unclaimedRun
   })
 /** Parsed persisted Run, including requests canceled before a lease was assigned. */
 export type SavedTaskRun = z.output<typeof runRecord>
+
+/**
+ * Project the observation saved when this runtime released its lease.
+ * @param run - current or historical Run, including older backups without an observation.
+ * @returns the source label when the evidence identifies this settled runtime.
+ */
+export function runExitObservation(run: SavedTaskRun): Pick<TaskRunSummary, 'exitSource'> {
+  return run.endedAt && run.generation !== null && run.exitEvidence?.runtimeId === run.admission.runtimeId
+    ? { exitSource: run.exitEvidence.source } : {}
+}
 
 /**
  * Project the operator's original authorization without inferring consent for older Runs.
@@ -275,7 +299,7 @@ export function runAuthorization(run: SavedTaskRun): TaskRunAuthorization | unde
 /** A Run that acquired a runtime lease generation. */
 export type TaskRun = z.output<typeof claimedRun>
 /** Runtime outcome from the observed live SDK turn. */
-export type TurnOutcome = NonNullable<TaskRun['turnOutcome']>
+export type TurnOutcome = NonNullable<TaskRun['turnOutcome']> | { failure: NonNullable<TaskRun['sdkFailure']> }
 /** Host-only Run binding for trusted adapter callbacks. */
 export type RuntimeBinding = z.output<typeof binding>
 /** Trusted admission input. */

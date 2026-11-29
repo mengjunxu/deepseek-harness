@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import TaskboardController from '../src/index.ts'
 import { runCriteria } from '../src/milestones.ts'
+import { turnOutcome } from '../src/session-recovery.ts'
 import { projectScript, workflow } from '../src/member-board.ts'
 import { codelyCheckpoint, nativeActivity, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
 import type { ScopeObservation } from '../src/stop.ts'
@@ -22,6 +23,18 @@ import { TaskWorkspaces } from '../src/workspaces.ts'
 
 const commandId = () => brandString<CommandId>(randomUUID())
 const fields: TaskRequirements = { title: 'Review export', description: 'Keep the source history', acceptance: ['Old revisions remain readable'], priority: 'normal', labels: [] }
+
+it('keeps classified SDK turn failures and omits provider text and unsupported HTTP statuses', () => {
+  expect(turnOutcome({ kind: 'error', error: { code: 'AUTH', status: 401, message: 'private detail', requestId: 'private id' } }))
+    .toEqual({ failure: { code: 'AUTH', status: 401 } })
+  expect(turnOutcome({ kind: 'error', error: { code: 'unrecognized provider detail', status: 701 } }))
+    .toEqual({ failure: { code: 'UNKNOWN' } })
+  expect(turnOutcome({ kind: 'error' })).toEqual({ failure: { code: 'UNKNOWN' } })
+  expect(turnOutcome({ kind: 'blocked' })).toEqual({ failure: { code: 'BLOCKED' } })
+  expect(turnOutcome({ kind: 'max-tokens' })).toEqual({ failure: { code: 'MAX_TOKENS' } })
+  expect(turnOutcome({ kind: 'interrupted' })).toBe('interrupted')
+  expect(turnOutcome({ kind: 'forked' })).toBeUndefined()
+})
 
 async function fixture(stopTimeoutMs = 10_000, maxParallelRuns = 1, projectScript?: ProjectScript) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-taskboard-')))
@@ -519,9 +532,18 @@ it('keeps an immutable input revision, rejects stale acceptance, and requires a 
   expect(fresh.input.constraints).toBe('Preserve file names')
   await expect(service.executions.started(owner, 'late')).rejects.toThrow('no longer owns')
   await close()
-  const detail = (await open()).service.detail(projectId, taskId)
+  const { service: reopened } = await open()
+  const detail = reopened.detail(projectId, taskId)
   expect(detail?.runs.map(r => [r.sessionId, r.priorSessionId, r.materialReferences])).toEqual([['session-A', null, []], ['session-B', 'session-A', ['chosen']]])
   expect(detail?.reviews[0]?.verdict).toBe('return')
+  expect(detail?.runs[1]?.previousCheckpoint?.delivery).toEqual({ id, version: output.version, snapshot: output.snapshot })
+  const nextOwner = { ...fresh.admission, generation: fresh.generation }
+  await reopened.executions.exited(nextOwner, { runtimeId: nextOwner.runtimeId, source: 'test supervisor' }, 'failed', 'SDK failed')
+  const blocked = reopened.detail(projectId, taskId)!
+  const planned = await reopened.planTask(command(blocked.task.version))
+  const third = await reopened.executions.admit({ ...second, ...command(planned.version), runId: brandString<typeof runId>(randomUUID()),
+    previousRun: fresh.admission.runId, runtimeId: randomUUID(), session: { ...second.session, sessionId: 'session-C' } })
+  expect(third.previousCheckpoint).toMatchObject({ runId: fresh.admission.runId, delivery: null })
 })
 
 it('binds human acceptance to verified code and waivers and preserves it after reopening', async () => {

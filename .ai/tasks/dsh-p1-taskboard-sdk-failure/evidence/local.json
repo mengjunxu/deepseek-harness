@@ -1,0 +1,32 @@
+{
+  "checkedAt": "2026-11-29T18:15:46+08:00",
+  "installedVersion": "0.1.7-rc.2",
+  "modelEndpoints": "loopback",
+  "installed": [
+    {
+      "failedInputRetained": true,
+      "freshRetryLinked": true,
+      "modelRequests": 4,
+      "provider": "openai",
+      "model": "gpt-5.4-mini",
+      "endpoint": "/v1/responses",
+      "independentBrowserTasks": 2,
+      "independentSessions": 2,
+      "sharedCredentialVerified": true,
+      "credentialAbsentFromSpecsAndBackup": true
+    },
+    {
+      "failedInputRetained": true,
+      "freshRetryLinked": true,
+      "modelRequests": 2,
+      "recoveredFailure": {
+        "code": "INVALID_REQUEST",
+        "status": 400
+      }
+    }
+  ],
+  "packageSha256": {
+    "deepseek-ai-dsh-client-ui-taskboard-0.1.7-rc.2.tgz": "17b6b47272a23ed1d4a9446b9d77940f692ecbf16a92f85995f179fa81597479",
+    "deepseek-ai-dsh-api-taskboard-controller-0.1.7-rc.2.tgz": "a9ef43c8a3f38402e998f4241693029669333ca98bab309aa2110a58ef3b6b95"
+  }
+}

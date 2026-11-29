@@ -16,7 +16,7 @@ interface RecordedResponsesRequest {
 
 /** Behavior consumed by one Responses request. */
 export type ResponsesBehavior =
-  | { readonly kind: 'complete'; readonly text: string }
+  | { readonly kind: 'complete'; readonly text: string; readonly waitFor?: Promise<void> }
   | { readonly kind: 'error'; readonly status: number; readonly message: string }
   | {
     readonly kind: 'functionCall'
@@ -253,7 +253,7 @@ export async function startResponsesFixture(
   const server = createServer((request, response) => {
     openResponses.add(response)
     response.on('close', () => { openResponses.delete(response) })
-    void readRequest(request).then((body) => {
+    void readRequest(request).then(async (body) => {
       const parsedBody = JSON.parse(body) as Record<string, unknown>
       requests.push({
         method: request.method,
@@ -290,6 +290,8 @@ export async function startResponsesFixture(
       if (behavior.kind === 'hold') return
       let events: Record<string, unknown>[]
       if (behavior.kind === 'complete') {
+        if (behavior.waitFor) await behavior.waitFor
+        if (response.destroyed) return
         events = completeResponsesEvents(behavior.text)
       } else {
         const call = behavior.kind === 'functionCall'

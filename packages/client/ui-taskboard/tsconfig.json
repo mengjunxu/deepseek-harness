@@ -7,6 +7,7 @@
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../api/taskboard-controller" },
     { "path": "../locale/tsconfig.client.json" },
+    { "path": "../store" },
     { "path": "../ui-layout" },
     { "path": "../ui-primitives" },
     { "path": "../ui-renderer" },

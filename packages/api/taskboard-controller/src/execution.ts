@@ -382,7 +382,11 @@ export class TaskExecutions {
       if (run.state !== 'running' || (!observedAfterExit && run.connection !== 'connected')
         || run.interactions.some(entry => entry.state === 'pending')) return false
       run.control = 'finalizing'
-      run.turnOutcome = outcome
+      if (typeof outcome === 'string') run.turnOutcome = outcome
+      else {
+        run.turnOutcome = 'failed'
+        run.sdkFailure = outcome.failure
+      }
       tx.set('runs', owner.runId, run)
       return true
     })
@@ -580,11 +584,15 @@ export class TaskExecutions {
       if (!isDeepStrictEqual(request.projectScript, tx.get('projects', request.projectId)?.project.projectScript) || (request.projectScript && !request.authorization)) {
         throw new Error('project script differs from the Run confirmation')
       }
+      const latestDeliveryId = task.deliveryIds.at(-1)
+      const delivery = previous && latestDeliveryId ? tx.get('deliveries', latestDeliveryId) : undefined
       const priorReview = task.lastReview ? tx.get('reviews', task.lastReview) : undefined
       const milestone = task.task.workflow?.template === 'task.milestone.v1' ? nextMilestone(task.activity, task.task.revision) : undefined
       const run: SavedTaskRun = { admission: request, generation: null, admissionFingerprint: hash, taskRevision: task.task.revision,
         ...previous && { previousCheckpoint: { runId: previous.admission.runId, sessionId: previous.admission.session.sessionId,
-          revision: previous.taskRevision, receipt: previous.receipt, lastEvent: previous.lastEvent ?? null } },
+          revision: previous.taskRevision, receipt: previous.receipt, lastEvent: previous.lastEvent ?? null,
+          delivery: delivery?.runId === previous.admission.runId
+            ? { id: delivery.id, version: delivery.version, snapshot: delivery.snapshot } : null } },
         ...(plan ? { workspacePlan: plan } : {}),
         input: { title: task.task.title, description: task.task.description,
           ...(task.task.constraints && { constraints: task.task.constraints }),

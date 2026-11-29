@@ -1,0 +1,32 @@
+{
+  "checkedAt": "2026-11-29T18:00:44+08:00",
+  "installedVersion": "0.1.7-rc.2",
+  "tarballs": 334,
+  "tarballSetSha256": "91c08ef10404d3d3ed954f980e22aa20fb745a6c23bc8f3519d8ff3a06e1d03c",
+  "tarballDigestInput": "Sorted by basename, lowercase SHA-256 followed by two spaces, basename, and LF for each archive.",
+  "modelEndpoints": "loopback Responses and Chat Completions",
+  "source": [
+    {
+      "defaultExecutor": "codely",
+      "missing": false,
+      "runs": 2
+    },
+    {
+      "defaultExecutor": "codely",
+      "missing": true,
+      "runs": 0
+    }
+  ],
+  "installed": [
+    {
+      "defaultExecutor": "codely",
+      "missing": false,
+      "runs": 2
+    },
+    {
+      "defaultExecutor": "codely",
+      "missing": true,
+      "runs": 0
+    }
+  ]
+}

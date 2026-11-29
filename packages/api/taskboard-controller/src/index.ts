@@ -4,7 +4,7 @@ import { nextMilestone } from './milestones.ts'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { TaskWorkspaces, type TaskWorkspacePlan, type WorkspaceConfig } from './workspaces.ts'
-import { activeLeases, matchesWorkspace, reviewCommand, runAuthorization, validationResults,
+import { activeLeases, matchesWorkspace, reviewCommand, runAuthorization, runExitObservation, validationResults,
   type RuntimeBinding, type TaskDelivery } from './execution-domain.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { TaskRunId } from './execution-domain.ts'
@@ -953,7 +953,8 @@ export default class TaskboardController extends TypertRemoteService {
         interactions: run.interactions.map(({ kind, requestId, state }) => ({ kind, requestId, state })),
         ...(a.whenReady && { whenReady: a.whenReady }), mode: a.mode, materialReferences: a.materials.map(m => m.reference),
         inputAttemptedAt: run.inputAttemptedAt ?? null,
-        receipt: run.receipt, endReason: run.endReason }
+        receipt: run.receipt, endReason: run.endReason, ...runExitObservation(run),
+        ...(run.sdkFailure && { sdkFailure: run.sdkFailure }) }
     })
     const deliveries = record.deliveryIds.map((id) => {
       const d = this.domain.table('deliveries').get(id)

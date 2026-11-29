@@ -6,9 +6,9 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   DeliveryId, ProjectId, TaskboardCard, TaskboardProject, TaskboardRestore,
-  TaskId, TaskRelations, TaskInteractionReply, TaskRequirements, TaskStatus, TaskView,
+  TaskId, TaskRelations, TaskInteractionReply, TaskRequirements, TaskRunAuthorization, TaskStatus, TaskView,
 } from '@deepseek-ai/dsh-api-taskboard-controller/types'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { createTaskboardSource } from './source.ts'
 import { TeamPanel, type TeamActions } from './TeamPanel.tsx'
@@ -25,6 +25,8 @@ type TaskAction = 'plan' | 'archive' | 'reopen' | 'cancelTask'
 
 /** Scoped operations installed by the plugin's composition. */
 export interface TaskboardPageActions extends RunActions, DeliveryActions, TeamActions {
+  /** Change this browser’s default selection for newly opened Run dialogs. @param executor - preferred executor. */
+  setDefaultExecutor(executor: TaskRunAuthorization['executor']): void
   browse(): Promise<string | null>
   saveProject(project: Pick<TaskboardProject, 'title' | 'root' | 'baselineBranch' | 'checkTrackedDiff' | 'projectScript'>): Promise<boolean>
   saveTask(projectId: ProjectId, task: TaskView | null, requirements: TaskRequirements): Promise<boolean>
@@ -40,6 +42,7 @@ export interface TaskboardPageActions extends RunActions, DeliveryActions, TeamA
 
 type TaskboardPageProps = PropsRuntime<'main'> & PropsLocale<'taskboard'> & InjectFace<
   Omit<ReturnType<typeof createTaskboardSource>, 'mutate' | 'dismissNotice'> & TaskboardPageActions
+  & { hooks: { defaultExecutor: HostObservable<TaskRunAuthorization['executor']> } }
 >
 type Translate = TaskboardPageProps['t']
 
@@ -272,6 +275,7 @@ function availableActions(task: TaskView): TaskAction[] {
 export function TaskboardPage(props: TaskboardPageProps) {
   const { useTaskboard, refresh, watch, selectProject, selectTask, selectTarget, showArchived, t } = props
   const { projects, projectId, tasks, detail, route, inbox, status, includeArchived } = useTaskboard(value => value)
+  const defaultExecutor = props.useDefaultExecutor(value => value === 'codex' || value === 'codely' ? value : 'dsh-sdk')
   const [form, setForm] = useState<Form>(null)
   const [view, setView] = useState<'board' | 'list'>('board')
   const [filter, setFilter] = useState<TaskStatus | 'all'>('all')
@@ -409,6 +413,19 @@ export function TaskboardPage(props: TaskboardPageProps) {
             <summary>{t('executionSettings')}</summary>
             {route.provider && <div>{route.provider} · {route.model}</div>}
             <div>{t(`route.${route.state}`)}</div>
+            {(!!route.nativeExecutors?.length || defaultExecutor !== 'dsh-sdk') &&
+              <div className={css.form}><label>{t('defaultExecutor')}
+                <select value={defaultExecutor} onChange={(event) => {
+                  const value = event.target.value
+                  if (value === 'codex' || value === 'codely' || value === 'dsh-sdk') props.setDefaultExecutor(value)
+                }}>
+                  <option value="dsh-sdk">{t('sdkExecutor')}</option>
+                  {(['codex', 'codely'] as const).filter(option => route.nativeExecutors?.includes(option) || option === defaultExecutor)
+                    .map(option => <option key={option} value={option} disabled={!route.nativeExecutors?.includes(option)}>
+                      {t(option)}
+                    </option>)}
+                </select>
+              </label></div>}
           </details>}
         </section>}
       </div>
@@ -434,7 +451,7 @@ export function TaskboardPage(props: TaskboardPageProps) {
             && !detail.runs.some(run => ['queued', 'preparing', 'running'].includes(run.state)) &&
             <Button variant="outline" size="sm" onClick={() => { setForm({ kind: 'relations', task }) }}>{t('editRelations')}</Button>}
         </details>
-        <RunPanel key={task.id} detail={detail} route={route} actions={props} t={t} />
+        <RunPanel key={task.id} detail={detail} route={route} defaultExecutor={defaultExecutor} actions={props} t={t} />
         {inbox.filter(entry => entry.taskId === task.id).map(entry =>
           <InteractionPanel key={entry.runId} inbox={entry} respond={props.respond} t={t} />)}
         {detail.deliveries.length > 0 && <section className={css.section}>

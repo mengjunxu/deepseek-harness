@@ -82,6 +82,13 @@ it.skipIf(process.platform !== 'darwin')('keeps the SDK error and creates a link
   expect(JSON.parse(stdout)).toEqual({ failedInputRetained: true, freshRetryLinked: true, modelRequests: 2 })
 })
 
+it.skipIf(process.platform !== 'darwin')('recovers the failed turn from its SDK Session after losing the live notification', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--failed-recovery'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({ failedInputRetained: true, freshRetryLinked: true, modelRequests: 2,
+    recoveredFailure: { code: 'INVALID_REQUEST', status: 400 } })
+})
+
 it.skipIf(process.platform !== 'darwin')('keeps the lease until a detached SDK tool member exits on macOS', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--macos-scope'], { timeout: 100_000 })
@@ -237,6 +244,12 @@ it('limits named team members to current project roles across browser writes, ke
   expect(JSON.parse(stdout)).toEqual({ browserRoles: ['operator', 'viewer', 'editor'], deniedOperatorMethods: 6, scopedProjects: 2,
     concurrentEditors: 2, staleEditRejected: true, restoredAccounts: 0, attributedEdits: 4, replayedComments: 0,
     rotatedAndRevoked: true, restarted: true, backupExcludedCredentials: true })
+})
+
+it('requires a new selection when the saved browser executor is unavailable', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--native-default-unavailable'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({ defaultExecutor: 'codely', missing: true, runs: 0 })
 })
 
 it.skipIf(process.platform !== 'darwin')('dispatches the selected native Codex product and restores its pending human review', async () => {

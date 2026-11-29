@@ -35,9 +35,12 @@ const taskboardScenarios = new Map<string, string[][]>([
   ['history', [[]]],
   ['backup', [['--backup']]],
   ['openai', [['--openai-deployment']]],
+  ['sdk-failure', [['--openai-deployment'], ['--failed-recovery']]],
   ['validation', [['--no-model-review'], ['--browser-run'], ['--script-scope']]],
   ['native-executors', nativeProbes('codex')],
   ['native-codely', nativeProbes('codely')],
+  ['native-switch', [['--native-switch'], ['--native-codex', '--native-stop-switch'], ['--native-codely', '--native-stop-switch']]],
+  ['executor-default', [['--native-default'], ['--native-default-unavailable']]],
   ['milestones', [['--milestone-plan']]],
   ['custom-scripts', [['--custom-npm'], ['--custom-pnpm']]],
   ['review', [['--reviewed-repair']]],
@@ -117,14 +120,21 @@ function main(): void {
   const consumerRoot = mkdtempSync(join(tmpdir(), `dsh-packed-${family.id}-`))
   try {
     const localPackages = Object.fromEntries([...packed].map(([name, artifact]) => [name, artifact.url]))
-    const nativeAdapter = probe === 'native-executors' ? '@deepseek-ai/dsh-subagent-codex'
-      : probe === 'native-codely' ? '@deepseek-ai/dsh-subagent-acp' : undefined
+    const taskboardPackages = { [entry.packageName]: expected.url }
+    const adapters = { 'native-executors': '@deepseek-ai/dsh-subagent-codex', 'native-codely': '@deepseek-ai/dsh-subagent-acp' }
+    for (const [scenario, adapter] of Object.entries(adapters)) {
+      if (probe === scenario || probe === 'native-switch' || probe === 'executor-default') {
+        const url = localPackages[adapter]
+        if (!url) throw new Error(`missing packed adapter ${adapter}`)
+        taskboardPackages[adapter] = url
+      }
+    }
     writeFileSync(join(consumerRoot, 'package.json'), `${JSON.stringify({
       name: `dsh-packed-install-${family.id}`,
       version: '0.0.0',
       private: true,
       ...(probe === undefined ? { dependencies: localPackages } : {
-        dependencies: { [entry.packageName]: expected.url, ...(nativeAdapter && { [nativeAdapter]: localPackages[nativeAdapter] }) },
+        dependencies: taskboardPackages,
         overrides: localPackages,
       }),
     }, null, 2)}\n`)

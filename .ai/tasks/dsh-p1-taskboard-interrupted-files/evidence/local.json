@@ -1,0 +1,98 @@
+{
+  "checkedAt": "2026-11-29T18:25:18+08:00",
+  "installedVersion": "0.1.7-rc.2",
+  "source": [
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "reopenedBeforeAuthorization": true,
+      "readPredecessorEdit": true,
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codely",
+        "codex"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "reopenedBeforeAuthorization": true,
+      "readPredecessorEdit": true,
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    }
+  ],
+  "installed": [
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "freshSessions": 2,
+      "crossExecutorResumeRejected": true,
+      "linkedDeliveryVersion": 1,
+      "decisions": [
+        "return"
+      ],
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "reopenedBeforeAuthorization": true,
+      "readPredecessorEdit": true,
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codely",
+        "codex"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "reopenedBeforeAuthorization": true,
+      "readPredecessorEdit": true,
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    }
+  ],
+  "modelEndpoints": "loopback Responses and Chat Completions"
+}

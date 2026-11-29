@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Button, Checkbox, Modal, Pill, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   NativeTaskExecutor, ProjectId, TaskboardExecutionRoute, TaskboardSdkRoute, TaskDetail, TaskId,
-  TaskRunCheckpoint, TaskRunId, RunTaskSpec, TaskRunSummary,
+  TaskRunCheckpoint, TaskRunAuthorization, TaskRunId, RunTaskSpec, TaskRunSummary,
   TaskStartCommand, TaskView, WorkspaceInspection,
 } from '@deepseek-ai/dsh-api-taskboard-controller/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -49,14 +49,32 @@ function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
   </details>
 }
 
-function PreviousCheckpoint({ point, t }: { point: TaskRunCheckpoint; t: Translate }) {
+function RunOutcome({ run, t }: { run: TaskRunSummary; t: Translate }) {
+  return <>
+    {run.endReason && <div>{t('endReason')} {run.endReason}</div>}
+    {run.sdkFailure && <div>{t(`failure.${run.sdkFailure.code}`)}
+      {run.sdkFailure.status !== undefined && <> · {t('httpStatus', { status: run.sdkFailure.status })}</>}
+    </div>}
+    {run.exitSource && <div>{t('exitSource')} {run.exitSource}</div>}
+  </>
+}
+
+function PreviousCheckpoint({ point, source, t }: { point: TaskRunCheckpoint; source: TaskRunSummary | undefined; t: Translate }) {
   const event = point.lastEvent
+  const previous = source?.runId === point.runId ? source : undefined
+  const executor = previous?.authorization?.executor
   return <details className={css.history}>
     <summary>{t('previousCheckpoint')}</summary>
     <dl className={css.facts}>
       <dt>{t('runId')}</dt><dd><code>{point.runId}</code></dd>
+      {previous && <><dt>{t('executionDirectory')}</dt><dd><code>{previous.workspace}</code></dd></>}
+      {executor && <><dt>{t('executor')}</dt><dd>{t(executor === 'dsh-sdk' ? 'sdkExecutor' : executor)}</dd></>}
       <dt>{t('sessionId')}</dt><dd><code>{point.sessionId}</code></dd>
       <dt>{t('revision')}</dt><dd>{point.revision}</dd>
+      {point.delivery && <>
+        <dt>{t('delivery')}</dt><dd>{t('deliveryVersion', { version: point.delivery.version })} · <code>{point.delivery.id}</code></dd>
+        <dt>{t('deliverySnapshot')}</dt><dd><code>{point.delivery.snapshot}</code></dd>
+      </>}
       <dt>{t('inputReceipt')}</dt><dd>{point.receipt ? <code>{point.receipt}</code> : t('noRecordedValue')}</dd>
       <dt>{t('lastEvent')}</dt><dd>{event ? <><code>#{event.seq} · {event.type}</code> · <time
         dateTime={new Date(event.time).toISOString()}>{new Date(event.time).toLocaleString()}</time></> : t('noRecordedValue')}</dd>
@@ -64,10 +82,11 @@ function PreviousCheckpoint({ point, t }: { point: TaskRunCheckpoint; t: Transla
   </details>
 }
 
-function RunInputDialog({ projectId, taskId, runId, actions, t, close }: {
+function RunInputDialog({ projectId, taskId, runId, previous, actions, t, close }: {
   projectId: ProjectId
   taskId: TaskId
   runId: TaskRunId
+  previous: TaskRunSummary | undefined
   actions: RunActions
   t: Translate
   close: () => void
@@ -86,7 +105,8 @@ function RunInputDialog({ projectId, taskId, runId, actions, t, close }: {
     })
     return () => { controller.abort() }
   }, [projectId, taskId, runId, getRunSpec, attempt])
-  return <Modal open title={t('savedInput')} closeLabel={t('close')} onClose={close} className={css.reviewModal ?? ''}>
+  return <Modal open title={t('savedInput')} closeLabel={t('close')} onClose={close}
+    className={css.reviewModal ?? ''} contentClassName={css.reviewContent ?? ''}>
     {failed && <div role="alert">{t('inputReadFailed')} <Button variant="ghost" onClick={() => {
       setFailed(false)
       setAttempt(value => value + 1)
@@ -95,7 +115,7 @@ function RunInputDialog({ projectId, taskId, runId, actions, t, close }: {
     {spec && input && <div className={css.section}>
       <h3>{input.title}</h3>
       <p>{t('revision')} {spec.revision}{spec.route && <> · {routeLabel(spec.route, spec.authorization?.executor, t)}</>}</p>
-      {spec.previousCheckpoint && <PreviousCheckpoint point={spec.previousCheckpoint} t={t} />}
+      {spec.previousCheckpoint && <PreviousCheckpoint point={spec.previousCheckpoint} source={previous} t={t} />}
       {spec.authorization && <details className={css.history}>
         <summary>{t('startAuthorization')}</summary>
         <dl className={css.facts}>
@@ -129,17 +149,19 @@ function RunInputDialog({ projectId, taskId, runId, actions, t, close }: {
   </Modal>
 }
 
-function StartRunDialog({ task, previous, milestone, route, actions, close, t }: {
+function StartRunDialog({ task, previous, delivery, milestone, route, defaultExecutor, actions, close, t }: {
   milestone?: number | undefined
   task: TaskView
   previous: TaskRunSummary | undefined
+  delivery: TaskRunCheckpoint['delivery']
   route: TaskboardExecutionRoute
+  defaultExecutor: TaskRunAuthorization['executor']
   actions: RunActions
   close: () => void
   t: Translate
 }) {
   const [mode, setMode] = useState<WorkspaceMode>('original')
-  const [executor, setExecutor] = useState<'dsh-sdk' | NativeTaskExecutor>('dsh-sdk')
+  const [executor, setExecutor] = useState(defaultExecutor)
   const [retainHistory, setRetainHistory] = useState(false)
   const [whenReady, setWhenReady] = useState(false)
   const [seen, setSeen] = useState<WorkspaceInspection>()
@@ -151,10 +173,13 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
   const fileRead = useRef(0)
   const [busy, setBusy] = useState(false)
   const [check, setCheck] = useState(0)
-  const [selected] = useState({ task, previous, milestone, route })
+  const [selected] = useState({ task, previous, delivery, milestone, route })
+  const unavailable = executor !== 'dsh-sdk' && !route.nativeExecutors?.includes(executor)
+  const taskChanged = task.version !== selected.task.version
   const routeChanged = route.state !== 'configured' || route.model !== selected.route.model || route.provider !== selected.route.provider
-    || (executor !== 'dsh-sdk' && !route.nativeExecutors?.includes(executor))
     || projectScriptLabel(route.projectScript) !== projectScriptLabel(selected.route.projectScript)
+  const confirmationChanged = taskChanged || routeChanged
+  const queueDisabled = busy || confirmationChanged || unavailable || checking || failed || !seen || readingMaterials || materialError
   const priorRun = selected.previous
   const retainedPosition = executor === 'codex' ? priorRun?.nativeCheckpoint : priorRun?.codelyCheckpoint
   const canResume = priorRun?.receipt && (priorRun.authorization?.executor ?? 'dsh-sdk') === executor
@@ -203,7 +228,7 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
   }
   const submit = async () => {
     const { provider, model } = selected.route
-    if (!seen || routeChanged || !provider || !model) return
+    if (queueDisabled || !provider || !model) return
     setBusy(true)
     try {
       if (await startRun(selected.task, {
@@ -218,10 +243,11 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
     } finally { setBusy(false) }
   }
   return (
-    <Modal open onClose={close} closeLabel={t('close')} title={t('startRun')}>
+    <Modal open onClose={close} closeLabel={t('close')} title={t('startRun')}
+      className={css.reviewModal ?? ''} contentClassName={css.reviewContent ?? ''}>
       <div className={css.form}>
-        {!!selected.route.nativeExecutors?.length && <div className={css.controls} role="group" aria-label={t('executor')}>
-          {(['dsh-sdk', ...selected.route.nativeExecutors] as const).map(option => <Pill key={option}
+        {(!!route.nativeExecutors?.length || unavailable) && <div className={css.controls} role="group" aria-label={t('executor')}>
+          {(['dsh-sdk', ...(route.nativeExecutors ?? [])] as const).map(option => <Pill key={option}
             active={executor === option} aria-pressed={executor === option}
             onClick={() => {
               if (option === executor) return
@@ -239,7 +265,7 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
               onClick={() => { if (option !== mode) inspect(option) }}>{t(option)}</Pill>
           ))}
         </div>
-        {executor !== 'dsh-sdk' && <Checkbox checked={retainHistory}
+        {executor !== 'dsh-sdk' && !unavailable && <Checkbox checked={retainHistory}
           onChange={(checked) => {
             setRetainHistory(checked)
             if (!checked && mode === 'resume') inspect('original')
@@ -251,9 +277,12 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
         {selected.task.riskLevel && <p><strong>{t('riskLevel')}</strong> · {t(selected.task.riskLevel)}</p>}
         {selected.task.workflow && <WorkflowDetails workflow={selected.task.workflow} milestone={selected.milestone} t={t} />}
         {selected.previous && mode !== 'resume' && <p>{t('freshSessionContext')}</p>}
-        {selected.previous && <PreviousCheckpoint point={selected.previous} t={t} />}
+        {selected.previous && <PreviousCheckpoint point={{ ...selected.previous, delivery: selected.delivery }}
+          source={selected.previous} t={t} />}
         {selected.previous?.sessionNotIncluded && mode === 'resume' && <p>{t('restoreSessionFiles')}</p>}
+        {unavailable && <div role="alert">{t('executorUnavailable', { executor: t(executor) })}</div>}
         {routeChanged && <div role="alert">{t('routeChanged')}</div>}
+        {taskChanged && <div role="alert">{t('taskChanged')}</div>}
         {checking && <div role="status">{t('checkingDirectory')}</div>}
         {failed && <div role="alert">
           {t('directoryCheckFailed')} <Button variant="ghost" size="sm" onClick={() => { inspect(mode, true) }}>{t('retry')}</Button>
@@ -264,6 +293,8 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
           {seen.head && <><dt>{t('commit')}</dt><dd><code>{seen.head}</code></dd></>}
           {seen.dirty && <><dt>{t('status')}</dt><dd>{t('localChanges')}</dd></>}
         </dl>}
+        {seen && mode !== 'isolated' && !taskChanged && !checking && !failed &&
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => { inspect(mode, true) }}>{t('recheckDirectory')}</Button>}
         {mode === 'isolated' && <Checkbox checked={whenReady} onChange={setWhenReady} label={t('claimOnce')} />}
         <label>{t('materials')}
           <input type="file" accept="text/*,.md,.json,.yaml,.yml,.ts,.js,.txt" multiple
@@ -272,7 +303,7 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
         {materialError && <div role="alert">{t('materialFailed')}</div>}
         <div className={css.formEnd}>
           <Button variant="ghost" onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={busy || routeChanged || checking || failed || !seen || readingMaterials || materialError}
+          <Button variant="primary" disabled={queueDisabled}
             onClick={() => { void submit() }}>{t('queueRun')}</Button>
         </div>
       </div>
@@ -285,9 +316,10 @@ function StartRunDialog({ task, previous, milestone, route, actions, close, t }:
  * @param props - task detail, launcher configuration and authenticated actions.
  * @returns the Run section and any active confirmation dialog.
  */
-export function RunPanel({ detail, route, actions, t }: {
+export function RunPanel({ detail, route, defaultExecutor, actions, t }: {
   detail: TaskDetail
   route: TaskboardExecutionRoute | null
+  defaultExecutor: TaskRunAuthorization['executor']
   actions: RunActions
   t: Translate
 }) {
@@ -322,7 +354,7 @@ export function RunPanel({ detail, route, actions, t }: {
         {latest.route && <div>{routeLabel(latest.route, latest.authorization?.executor, t)}</div>}
         <NativeActivity run={latest} t={t} />
         {latest.lastEvent && <div className={css.muted}>{t('lastEvent')} <code>{latest.lastEvent.type}</code></div>}
-        {latest.endReason && <div>{t('endReason')} {latest.endReason}</div>}
+        <RunOutcome run={latest} t={t} />
         {latest.launchFailure && <div>{t('launchFailure')} {latest.launchFailure}</div>}
         {latest.inputAttemptedAt && !latest.receipt && (!active || latest.connection === 'suspect') && <div>{t('inputUnknown')}</div>}
         {latest.sessionNotIncluded && <div>{t('sessionNotIncluded')}</div>}
@@ -344,13 +376,15 @@ export function RunPanel({ detail, route, actions, t }: {
           <li key={run.runId}>{t(`run.${run.state}`)} · {t('revision')} {run.revision}
             {run.route && <> · {routeLabel(run.route, run.authorization?.executor, t)}</>}
             <Button size="sm" variant="ghost" onClick={() => { setInputId(run.runId) }}>{t('savedInput')}</Button>
+            <RunOutcome run={run} t={t} />
             <NativeActivity run={run} t={t} /></li>
         ))}</ol>
       </details>}
       {inputRun && <RunInputDialog key={inputRun.runId} projectId={task.projectId} taskId={task.id} runId={inputRun.runId}
-        actions={actions} t={t} close={() => { setInputId(undefined) }} />}
-      {confirm === 'start' && route && <StartRunDialog task={task} previous={previous} milestone={detail.nextMilestone} route={route} actions={actions} t={t}
-        close={() => { setConfirm(null) }} />}
+        previous={runs.find(run => run.runId === inputRun.previousRun)} actions={actions} t={t} close={() => { setInputId(undefined) }} />}
+      {confirm === 'start' && route && <StartRunDialog task={task} previous={previous}
+        delivery={detail.deliveries.find(item => item.runId === previous?.runId)} milestone={detail.nextMilestone}
+        route={route} defaultExecutor={defaultExecutor} actions={actions} t={t} close={() => { setConfirm(null) }} />}
       {confirm === 'force' && latest && <Modal open onClose={() => { setConfirm(null) }} title={t('forceStop')} closeLabel={t('close')}
         footer={<Button variant="primary" disabled={!acknowledged} onClick={() => {
           void actions.stopRun(task, latest.runId, true).then((ok) => { if (ok) setConfirm(null) })

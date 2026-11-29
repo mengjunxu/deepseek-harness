@@ -50,11 +50,19 @@ const scriptScope = process.argv.includes('--script-scope')
 const macosScope = process.argv.includes('--macos-scope') || hostCrash || forceTimeout || scriptScope
 const interactionProbe = process.argv.includes('--interactions')
 const disconnectProbe = process.argv.includes('--disconnect-sdk')
-const nativeExecutor = process.argv.includes('--native-codex') ? 'codex' : process.argv.includes('--native-codely') ? 'codely' : undefined
+const interruptedSwitch = process.argv.includes('--native-stop-switch')
+const successorReply = interruptedSwitch ? Promise.withResolvers() : undefined
+const handoffLine = interruptedSwitch ? 'handoff-' + randomUUID() : undefined
+const defaultPreference = process.argv.includes('--native-default')
+const missingPreference = process.argv.includes('--native-default-unavailable')
+const nativeSwitch = process.argv.includes('--native-switch')
+const nativeExecutor = defaultPreference || nativeSwitch || process.argv.includes('--native-codex') ? 'codex' : process.argv.includes('--native-codely') ? 'codely' : undefined
 const nativeFileAccess = process.argv.includes('--native-file-write') ? 'write' : process.argv.includes('--native-file-deny') ? 'deny' : undefined
 if (nativeFileAccess && !nativeExecutor) throw new Error('native file evidence requires a selected executor')
 const nativeFileWorkspace = nativeFileAccess ? Promise.withResolvers() : undefined
 let native
+const nextExecutor = nativeExecutor === 'codex' ? 'codely' : 'codex'
+let nextNative
 const milestoneProbe = process.argv.includes('--milestone-plan')
 const taskToolsProbe = process.argv.includes('--task-tools')
 const backupProbe = process.argv.includes('--backup')
@@ -71,7 +79,8 @@ const reviewRequests = []
 let pendingReviewArchive
 const browserRunProbe = process.argv.includes('--browser-run') || Boolean(customScript) || noModelReview || coverageReviewProbe
 const perfProbe = process.argv.includes('--performance')
-const failedRetryProbe = process.argv.includes('--failed-retry')
+const failedRecovery = process.argv.includes('--failed-recovery')
+const failedRetryProbe = process.argv.includes('--failed-retry') || failedRecovery
 const deploymentProbe = process.argv.includes('--deployment-config')
 const sdkPatchChange = process.argv.includes('--sdk-patch-change')
 const openaiDeployment = process.argv.includes('--openai-deployment') || sdkPatchChange
@@ -133,12 +142,16 @@ async function boot(enableStart = false, home = join(root, 'home'), env = {}, bi
 }
 
 async function pollRun(rpc, projectId, taskId, predicate) {
-  const deadline = AbortSignal.timeout(15_000)
+  // A native Run starts both the SDK runtime and a second product process.
+  const deadline = AbortSignal.timeout(nativeExecutor ? 60_000 : 15_000)
   while (true) {
     const { runs } = await rpc('detail', { projectId, taskId })
     const run = runs.at(-1)
     if (run && predicate(run)) return run
-    await delay(20, undefined, { signal: deadline })
+    if (deadline.aborted) throw Error('Run wait timed out: ' + JSON.stringify(run && {
+      state: run.state, control: run.control, stopFailure: run.stopFailure, launchFailure: run.launchFailure, event: run.lastEvent?.type,
+    }))
+    await delay(20)
   }
 }
 
@@ -964,6 +977,23 @@ async function verifyBackup(projectId, confirmation) {
   const duplicate = structuredClone(document)
   duplicate.payload.tasks.push(duplicate.payload.tasks[0])
   await assert.rejects(restore(encodeBackup(duplicate)), /duplicate record IDs/)
+  const checkRunHistory = async (change, message = /invalid Run history/) => {
+    const copy = structuredClone(document)
+    const task = copy.payload.tasks.find(entry => entry.task.id === reviewed.id)
+    const [first, retry] = task.activity.filter(entry => entry.action === 'run-requested')
+      .map(entry => copy.payload.runs.find(run => run.admission.runId === entry.runId))
+    const waiting = copy.payload.runs.find(run => run.admission.runId === queued.runId)
+    change(first, retry, task, waiting)
+    await assert.rejects(restore(encodeBackup(copy)), message)
+  }
+  await checkRunHistory((first, retry) => { first.exitEvidence = retry.exitEvidence }, /exit evidence does not belong/)
+  await checkRunHistory((first, _retry, _task, waiting) => {
+    waiting.exitEvidence = { ...first.exitEvidence, runtimeId: waiting.admission.runtimeId }
+  }, /exit evidence does not belong/)
+  await checkRunHistory((first, retry) => { retry.generation = first.generation }, /duplicate Run lease generations/)
+  await checkRunHistory((first, retry) => {
+    [first.generation, retry.generation] = [retry.generation, first.generation]
+  }, /lease generations are out of order/)
   const changedInput = structuredClone(document)
   const oldRun = changedInput.payload.runs.find(run => run.admission.taskId === reviewed.id && run.taskRevision === 1)
   oldRun.input.description = reviewed.description.trim()
@@ -1001,14 +1031,6 @@ async function verifyBackup(projectId, confirmation) {
   const recorded = wrongAuthorization.payload.runs.find(run => run.admission.authorization.routeSelection === 'deployment-default')
   recorded.admission.authorization.routeSelection = 'operator-confirmed'
   await assert.rejects(restore(encodeBackup(wrongAuthorization)), /inconsistent Run authorization/)
-  const checkRunHistory = async (change) => {
-    const copy = structuredClone(document)
-    const task = copy.payload.tasks.find(entry => entry.task.id === reviewed.id)
-    const [first, retry] = task.activity.filter(entry => entry.action === 'run-requested')
-      .map(entry => copy.payload.runs.find(run => run.admission.runId === entry.runId))
-    change(first, retry, task)
-    await assert.rejects(restore(encodeBackup(copy)), /invalid Run history/)
-  }
   await checkRunHistory((_first, retry) => { retry.admission.previousRun = null })
   await checkRunHistory((first, retry) => { first.admission.previousRun = retry.admission.runId })
   await checkRunHistory((_first, retry) => { retry.admission.mode = 'resume' })
@@ -1187,6 +1209,7 @@ async function verifyBackup(projectId, confirmation) {
   delete olderDelivery.modelReviewStatus
   delete olderDelivery.code.gitDiffObservation
   const olderRun = legacy.payload.runs.find(run => run.admission.runId === completed.runId)
+  delete olderRun.exitEvidence
   delete olderRun.admission.model
   delete olderRun.admission.authorization
   delete olderRun.previousCheckpoint
@@ -1208,6 +1231,9 @@ async function verifyBackup(projectId, confirmation) {
   const olderSpec = await server.rpc('runTaskSpec', { ...id, runId: completed.runId })
   assert.deepEqual([olderSpec.authorization, olderSpec.route, olderSpec.previousCheckpoint], [null, null, null])
   assert.equal(historical.runs.find(run => run.runId === completed.runId).previousCheckpoint, undefined)
+  assert.equal(Object.hasOwn(historical.runs.find(run => run.runId === completed.runId), 'exitSource'), false)
+  const legacyHandoff = JSON.parse(await server.rpc('exportHandoff', { projectId: id.projectId }))
+  assert.equal(Object.hasOwn(legacyHandoff.runs.find(run => run.runId === completed.runId), 'exitSource'), false)
   assert.equal(historical.runs.find(run => run.runId === completed.runId).authorization, undefined)
   assert.equal(historical.runs.find(run => run.runId === completed.runId).route, undefined)
   assert.ok(historical.runs.find(run => run.runId === prior.runId).route?.model)
@@ -1224,7 +1250,7 @@ async function verifyBackup(projectId, confirmation) {
   assert.notEqual(fresh.sessionId, completed.sessionId)
   const freshInput = await server.rpc('runInput', { ...id, runId: fresh.runId })
   const previousCheckpoint = { runId: completed.runId, sessionId: completed.sessionId, revision: completed.revision,
-    receipt: completed.receipt, lastEvent: completed.lastEvent }
+    receipt: completed.receipt, lastEvent: completed.lastEvent, delivery: null }
   assert.deepEqual(fresh.previousCheckpoint, previousCheckpoint)
   assert.equal(fresh.authorization.routeSelection, 'operator-confirmed')
   assert.equal(fresh.authorization.scope, 'queue-once')
@@ -1343,21 +1369,65 @@ async function verifyFailedRetry(rpc, projectId, confirmation) {
   const { taskId } = request
   const target = { projectId, taskId }
   const first = await rpc('startRun', { request })
+  if (failedRecovery) {
+    const recordedSession = await waitForFaultMarker(AbortSignal.timeout(25_000))
+    const live = await pollRun(rpc, projectId, taskId, run => run.state === 'running' && run.receipt)
+    assert.equal(live.sessionId, recordedSession)
+    assert.equal(Object.hasOwn(live, 'sdkFailure'), false)
+    await server.crash()
+    server = await boot(true)
+    rpc = server.rpc
+  }
   const failed = await pollRun(rpc, projectId, taskId, run => run.runId === first.runId && run.state === 'failed')
   assert.ok(failed.receipt)
   assert.equal(failed.endReason, 'SDK turn failed')
+  assert.equal(failed.sdkFailure.code, openaiDeployment ? 'AUTH' : 'INVALID_REQUEST')
+  if (!openaiDeployment) assert.equal(failed.sdkFailure.status, 400)
+  if (failedRecovery) assert.equal(failed.exitSource, 'persisted SDK launchd resource coalition')
+  const archive = await rpc('exportBackup', {})
+  const archived = JSON.parse(archive).payload.runs.find(run => run.admission.runId === first.runId)
+  assert.deepEqual(archived.sdkFailure, failed.sdkFailure)
+  assert.doesNotMatch(archive, /Deliberate fixture rejection|Fixture credential rejected/)
+  const handoff = JSON.parse(await rpc('exportHandoff', { projectId }))
+  assert.deepEqual(handoff.runs.find(run => run.runId === first.runId).sdkFailure, failed.sdkFailure)
   const { task } = await rpc('detail', target)
   assert.equal(task.status, 'blocked')
   const plan = await rpc('planTask', { request: { ...target, commandId: randomUUID(), expectedVersion: task.version } })
   const retry = await rpc('startRun', { request: { ...request, commandId: randomUUID(), previousRun: first.runId, expectedVersion: plan.version } })
   const completed = await pollRun(rpc, projectId, taskId, run => run.runId === retry.runId && run.state === 'finished')
   assert.equal(completed.previousRun, first.runId)
+  assert.equal(Object.hasOwn(completed, 'sdkFailure'), false)
   assert.equal(completed.priorSessionId, failed.sessionId)
   assert.notEqual(completed.sessionId, failed.sessionId)
   assert.equal(modelRequests.length, 2)
   const history = await rpc('detail', target)
   assert.deepEqual(history.runs[0], failed)
-  return { failedInputRetained: true, freshRetryLinked: true, modelRequests: 2 }
+  if (failedRetryProbe) {
+    const snapshot = await rpc('exportBackup', {})
+    await server.stop()
+    server = await boot(true, join(root, 'failed-retry-restore'))
+    const restored = source => server.rpc('restoreBackup', { archive: source })
+    const copy = JSON.parse(snapshot)
+    const saved = copy.payload.runs.find(run => run.admission.runId === failed.runId)
+    const success = copy.payload.runs.find(run => run.admission.runId === completed.runId)
+    success.sdkFailure = saved.sdkFailure
+    await assert.rejects(restored(encodeBackup(copy)), /SDK failure requires a claimed Run with a failed turn/)
+    delete success.sdkFailure
+    saved.sdkFailure.status = 700
+    await assert.rejects(restored(encodeBackup(copy)), /599/)
+    assert.deepEqual(await server.rpc('listProjects', {}), [])
+    await restored(snapshot)
+    assert.deepEqual((await server.rpc('detail', target)).runs[0].sdkFailure, failed.sdkFailure)
+    await server.stop()
+    server = await boot(true, join(root, 'failed-retry-legacy'))
+    delete saved.sdkFailure
+    await restored(encodeBackup(copy))
+    const legacy = (await server.rpc('detail', target)).runs[0]
+    assert.equal(legacy.state, 'failed')
+    assert.equal(Object.hasOwn(legacy, 'sdkFailure'), false)
+    assert.equal(modelRequests.length, 2)
+  }
+  return { failedInputRetained: true, freshRetryLinked: true, modelRequests: 2, ...(failedRecovery && { recoveredFailure: failed.sdkFailure }) }
 }
 
 async function verifyTeam(projectId) {
@@ -1727,7 +1797,7 @@ async function writeExecutionPatch(modelEndpoint, patches = [], testPlugin) {
     config: { worktreeRoot: join(root, 'worktrees'), ...(parallel ? { maxParallelRuns: 2 } : {}), ...(forceTimeout ? { stopTimeoutMs: 1_200 } : {}), execution: {
       reference: 'fixture', sessionRoot: join(root, 'sessions'), provider: 'deepseek-official', model: 'deepseek-v4-pro',
       dispatch: modelEndpoint !== undefined,
-      ...(native && { nativeExecutors: { [nativeExecutor]: native.overlay } }),
+      ...(native && { nativeExecutors: { [nativeExecutor]: native.overlay, ...(nextNative && { [nextExecutor]: nextNative.overlay }) } }),
       patches,
       ...(lostReceipt ? { requestTimeoutMs: 1_000 } : {}),
       ...(modelEndpoint ? { env: { DEEPSEEK_API_KEY: 'local-fixture', DEEPSEEK_BASE_URL: modelEndpoint, DSH_TELEMETRY_DISABLED: '1' } } : {}),
@@ -1754,7 +1824,7 @@ async function lossOfSdkReplyPatch() {
   await copyFile(new URL('./' + filename, import.meta.url), join(root, filename))
   const patch = join(root, 'drop-sdk-ack.yml')
   await writeFile(patch, JSON.stringify([{ insert: [{
-    id: 'taskboard-drop-sdk-ack', name: './' + filename, config: { marker: faultMarker },
+    id: 'taskboard-drop-sdk-ack', name: './' + filename, config: { marker: faultMarker, dropFailedTurn: failedRecovery },
   }] }]))
   return patch
 }
@@ -1903,7 +1973,7 @@ async function verifyUnconfirmedReviewRecovery() {
       await assert.rejects(server.rpc('reviewDelivery', { request: { ...decision, assessmentId } }), /requires a completed assessment/)
     }
     const { verifyReviewedRepair } = await import('./taskboard-browser.mjs')
-    await verifyReviewedRepair(server.url, server.cookie, repairFeedback, async () => {
+    await verifyReviewedRepair(server.url, server.cookie, repairFeedback, original, async () => {
       const returned = await server.rpc('detail', identity)
       assert.equal(returned.reviews[0].assessmentId, completed.commandId)
       assert.equal(returned.reviews[0].feedback, repairFeedback)
@@ -1914,7 +1984,13 @@ async function verifyUnconfirmedReviewRecovery() {
     assert.deepEqual(accepted.reviews.map(item => item.verdict), ['return', 'accept'])
     assert.equal(accepted.deliveries.length, 2)
     assert.equal(accepted.runs[1].previousRun, accepted.runs[0].runId)
-    const input = await server.rpc('runInput', { ...identity, runId: accepted.runs[1].runId })
+    const successor = { ...identity, runId: accepted.runs[1].runId }
+    const reference = { id: original.id, version: original.version, snapshot: original.snapshot }
+    const spec = await server.rpc('runTaskSpec', successor)
+    assert.deepEqual(spec.previousCheckpoint.delivery, reference)
+    const handoff = JSON.parse(await server.rpc('exportHandoff', { projectId }))
+    assert.deepEqual(handoff.runs.find(run => run.runId === successor.runId).previousCheckpoint.delivery, reference)
+    const input = await server.rpc('runInput', successor)
     assert.equal(input.reviewFeedback, repairFeedback)
     assert.equal(accepted.task.status, 'done')
     assert.equal(reviewRequests.length, 3)
@@ -1926,7 +2002,186 @@ async function verifyUnconfirmedReviewRecovery() {
     await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(invalid) }), /requires a completed assessment/)
     await server.rpc('restoreBackup', { archive })
     assert.deepEqual((await server.rpc('detail', identity)).reviews, accepted.reviews)
+    assert.deepEqual((await server.rpc('runTaskSpec', successor)).previousCheckpoint, spec.previousCheckpoint)
+    await server.stop()
+    server = await boot(true, join(root, 'repair-legacy'))
+    const changed = JSON.parse(archive)
+    const point = changed.payload.runs.find(run => run.admission.runId === successor.runId).previousCheckpoint
+    for (const wrong of [null, { ...reference, id: accepted.deliveries[1].id }, { ...reference, version: reference.version + 1 },
+      { ...reference, snapshot: '0'.repeat(64) }]) {
+      point.delivery = wrong
+      await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(changed) }), /inconsistent checkpoint delivery/)
+    }
+    delete point.delivery
+    await server.rpc('restoreBackup', { archive: encodeBackup(changed) })
+    const legacy = (await server.rpc('runTaskSpec', successor)).previousCheckpoint
+    assert.equal(legacy.runId, original.runId)
+    assert.equal(legacy.delivery, undefined)
   }
+}
+
+async function verifyInterruptedSwitch() {
+  const { queueNativeRun, stopNativeRun, startStoppedNativeTask, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
+  const label = executor => executor === 'codex' ? 'Codex' : 'Codely'
+  await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), label(nativeExecutor))
+  await native.waitForHeldRequest()
+  const [project] = await server.rpc('listProjects', {})
+  const projectId = project.id
+  const [task] = await server.rpc('listTasks', { projectId, includeArchived: false })
+  const ids = { projectId, taskId: task.id }
+  const running = await pollRun(server.rpc, projectId, task.id, run => run.state === 'running' && run.receipt)
+  native.confirmFileResult()
+  assert.equal(await readFile(join(running.workspace, 'notes.txt'), 'utf8'), handoffLine + '\n')
+  assert.equal(running.authorization.executor, nativeExecutor)
+  await assert.rejects(server.rpc('exportBackup', {}), /wait for the active Run to exit/)
+  const live = await server.rpc('detail', ids)
+  const confirmation = await server.rpc('inspectProject', { projectId })
+  await assert.rejects(server.rpc('startRun', { request: { ...ids, expectedVersion: live.task.version, commandId: randomUUID(),
+    previousRun: running.runId, mode: 'fresh', nativeExecutor: nextExecutor, confirmation, confirmedRoute: running.route, materials: [] } }),
+  /run requires a todo task/)
+  assert.equal(nextNative.requests.length, 0)
+  await stopNativeRun(server.url, server.cookie)
+  const { payload: released } = JSON.parse(await server.rpc('exportBackup', {}))
+  assert.equal(released.tasks[0].activeRun, null)
+  assert.deepEqual(released.queue, [])
+  assert.deepEqual(released.deliveries, [])
+  assert.equal(released.runs.length, 1)
+  const stoppedRecord = released.runs[0]
+  const event = released.tasks[0].activity.find(entry => entry.action === 'stop-requested' && entry.runId === running.runId)
+  const originalStop = { ...ids, runId: running.runId, commandId: event.commandId, expectedVersion: event.version - 1, force: false }
+  assert.equal(stoppedRecord.admission.runId, running.runId)
+  assert.equal(stoppedRecord.state, 'interrupted')
+  assert.equal(stoppedRecord.endReason, 'operator stopped runtime')
+  assert.deepEqual(stoppedRecord.exitEvidence, { runtimeId: stoppedRecord.admission.runtimeId, source: 'SDK launchd resource coalition' })
+  assert.equal(nextNative.requests.length, 0)
+  await server.stop()
+  server = await boot(true)
+  const { payload: reopened } = JSON.parse(await server.rpc('exportBackup', {}))
+  assert.deepEqual(reopened, released)
+  assert.equal((await server.rpc('detail', ids)).task.status, 'blocked')
+  assert.deepEqual([native.requests.length, nextNative.requests.length], [2, 0])
+  await startStoppedNativeTask(server.url, server.cookie, label(nextExecutor), running, {
+    edit: () => writeFile(join(running.workspace, 'handoff-confirmation.txt'), 'Operator updated the workspace\n'),
+    async checkRejected() {
+      const rejected = await server.rpc('detail', ids)
+      assert.equal(rejected.task.status, 'todo')
+      assert.deepEqual(rejected.runs.map(run => run.runId), [running.runId])
+      assert.equal(nextNative.requests.length, 0)
+    },
+  })
+  await nextNative.waitForHeldRequest()
+  assert.ok(!JSON.stringify(nextNative.requests[0].body).includes(handoffLine))
+  nextNative.confirmFileResult(handoffLine)
+  const active = await pollRun(server.rpc, projectId, task.id, run => run.runId !== running.runId && run.state === 'running' && run.receipt)
+  const { task: beforeReplay, activity } = await server.rpc('detail', ids)
+  await server.rpc('stopRun', { request: originalStop })
+  await server.rpc('recheckRunStop', { ...ids, runId: running.runId })
+  await assert.rejects(server.rpc('stopRun', { request: { ...originalStop, commandId: randomUUID(), expectedVersion: beforeReplay.version, force: true } }),
+    /runtime no longer owns this run/)
+  await assert.rejects(server.rpc('stopRun', { request: { ...originalStop, runId: active.runId } }), /command identity reused/)
+  const afterReplay = await server.rpc('detail', ids)
+  assert.deepEqual(afterReplay.activity, activity)
+  assert.deepEqual(afterReplay.task, beforeReplay)
+  assert.equal(afterReplay.runs.at(-1).control, 'normal')
+  await assert.rejects(server.rpc('exportBackup', {}), /wait for the active Run to exit/)
+  successorReply.resolve()
+  const successor = await pollRun(server.rpc, projectId, task.id, run => run.runId === active.runId && ['finished', 'failed', 'interrupted'].includes(run.state))
+  assert.equal(successor.state, 'finished', successor.endReason)
+  assert.equal(successor.workspace, running.workspace)
+  assert.equal(successor.authorization.executor, nextExecutor)
+  assert.notEqual(successor.authorization.commandId, running.authorization.commandId)
+  assert.equal(successor.mode, 'fresh')
+  assert.notEqual(successor.sessionId, running.sessionId)
+  assert.equal(successor.previousCheckpoint.runId, running.runId)
+  assert.equal(successor.previousCheckpoint.delivery, null)
+  const detail = await server.rpc('detail', ids)
+  assert.deepEqual(detail.runs.map(row => row.state), ['interrupted', 'finished'])
+  assert.deepEqual(detail.deliveries.map(row => row.runId), [successor.runId])
+  assert.deepEqual(detail.reviews, [])
+  assert.equal(detail.task.status, 'in_review')
+  assert.deepEqual([native.requests.length, nextNative.requests.length, modelRequests.length], [2, 2, 0])
+  const inventory = await server.rpc('deliveryDetail', { ...ids, deliveryId: detail.deliveries[0].id })
+  assert.ok(inventory.code.files.some(file => file.path === 'notes.txt' && file.status === 'modified'))
+  assert.equal(await readFile(join(successor.workspace, 'notes.txt'), 'utf8'), handoffLine + '\n')
+  const { payload } = JSON.parse(await server.rpc('exportBackup', {}))
+  assert.deepEqual(payload.runs.find(run => run.admission.runId === running.runId), stoppedRecord)
+  const newLease = payload.runs.find(run => run.admission.runId === successor.runId).generation
+  assert.ok(stoppedRecord.generation > 0 && newLease > stoppedRecord.generation)
+  const stopped = detail.runs[0]
+  assert.equal(stopped.exitSource, stoppedRecord.exitEvidence.source)
+  const handoff = JSON.parse(await server.rpc('exportHandoff', { projectId }))
+  const exported = handoff.runs.find(run => run.runId === stopped.runId)
+  assert.deepEqual([exported.endReason, exported.exitSource], [stopped.endReason, stopped.exitSource])
+  assert.ok(!JSON.stringify(handoff).includes(stoppedRecord.admission.runtimeId))
+  await server.stop()
+  server = await boot(true)
+  assert.deepEqual(await server.rpc('detail', ids), detail)
+  await inspectCodelyResubmission(server.url, server.cookie, /Native delivery · Delivery 1/, stopped)
+  return { executors: [nativeExecutor, nextExecutor], generations: [stoppedRecord.generation, newLease],
+    reopenedBeforeAuthorization: true, staleWorkspaceRejected: true, readPredecessorEdit: true, exitSource: stoppedRecord.exitEvidence.source,
+    runStates: ['interrupted', 'finished'], deliveries: 1, restoredState: detail.task.status }
+}
+
+async function verifyNativeSwitch() {
+  const { queueNativeRun, returnAndStartNativeRun, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
+  const firstMaterial = randomUUID()
+  await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), 'Codex', firstMaterial)
+  const [project] = await server.rpc('listProjects', {})
+  const projectId = project.id
+  const [task] = await server.rpc('listTasks', { projectId, includeArchived: false })
+  const ids = { projectId, taskId: task.id }
+  const settled = run => ['finished', 'interrupted', 'failed'].includes(run.state)
+  const original = await pollRun(server.rpc, projectId, task.id, settled)
+  assert.equal(original.state, 'finished', original.endReason)
+  assert.equal(original.authorization.executor, 'codex')
+  assert.equal(original.authorization.persistNativeThread, true)
+  assert.ok(original.nativeCheckpoint.threadId)
+  const first = await server.rpc('detail', ids)
+  const [delivery] = first.deliveries
+  assert.equal(delivery.runId, original.runId)
+  const feedback = 'Review the original requirements in a new Codely session.'
+  await returnAndStartNativeRun(server.url, server.cookie, 'Codely', feedback, { delivery, async checkReturned() {
+    const returned = await server.rpc('detail', ids)
+    const confirmation = await server.rpc('inspectProject', { projectId })
+    await assert.rejects(server.rpc('startRun', { request: { ...ids, expectedVersion: returned.task.version, commandId: randomUUID(),
+      previousRun: original.runId, nativeExecutor: 'codely', mode: 'resume', confirmation, confirmedRoute: original.route,
+      retainCodelyHistory: true, materials: [] } }), /Codely continuation requires a retained previous Run/)
+    assert.deepEqual(await server.rpc('detail', ids), returned)
+    assert.equal(nextNative.requests.length, 0)
+  } })
+  const successor = await pollRun(server.rpc, projectId, task.id, run => run.runId !== original.runId && settled(run))
+  assert.equal(successor.state, 'finished', successor.endReason)
+  assert.equal(successor.mode, 'fresh')
+  assert.equal(successor.previousRun, original.runId)
+  assert.notEqual(successor.sessionId, original.sessionId)
+  assert.equal(successor.authorization.executor, 'codely')
+  assert.equal(successor.authorization.retainCodelyHistory, true)
+  assert.notEqual(successor.authorization.commandId, original.authorization.commandId)
+  assert.equal(successor.nativeCheckpoint, undefined)
+  assert.ok(successor.codelyCheckpoint.sessionId)
+  assert.notEqual(successor.codelyCheckpoint.sessionId, original.nativeCheckpoint.threadId)
+  assert.deepEqual(native.requests.map(request => request.path), ['/v1/responses'])
+  assert.deepEqual(nextNative.requests.map(request => request.path), ['/v1/chat/completions'])
+  const messages = nextNative.requests[0].body.messages
+  assert.ok(messages.some(row => row.role === 'user' && JSON.stringify(row.content).includes(feedback)))
+  assert.ok(JSON.stringify(native.requests[0].body.input).includes(firstMaterial))
+  assert.ok(!JSON.stringify(messages).includes(firstMaterial))
+  assert.ok(!JSON.stringify(messages).includes('Checked the task requirements'))
+  assert.equal(modelRequests.length, 0)
+  const detail = await server.rpc('detail', ids)
+  assert.deepEqual(detail.runs, [original, successor])
+  assert.equal(detail.task.status, 'in_review')
+  assert.deepEqual(detail.deliveries.map(row => [row.runId, row.version]), [[original.runId, 1], [successor.runId, 2]])
+  assert.deepEqual(detail.reviews.map(row => [row.deliveryId, row.verdict, row.feedback]), [[delivery.id, 'return', feedback]])
+  const spec = await server.rpc('runTaskSpec', { ...ids, runId: successor.runId })
+  assert.deepEqual(spec.previousCheckpoint.delivery, { id: delivery.id, version: delivery.version, snapshot: delivery.snapshot })
+  assert.equal(spec.previousCheckpoint.runId, original.runId)
+  await server.stop()
+  server = await boot(true)
+  assert.deepEqual(await server.rpc('detail', ids), detail)
+  await inspectCodelyResubmission(server.url, server.cookie, /Native delivery · Delivery 2/)
+  return { executors: ['codex', 'codely'], freshSessions: 2, crossExecutorResumeRejected: true,
+    linkedDeliveryVersion: delivery.version, decisions: ['return'], restoredState: detail.task.status }
 }
 
 async function createProjectBaseline() {
@@ -1936,7 +2191,7 @@ async function createProjectBaseline() {
     cwd: projectRoot, env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: globalConfig },
   })
   await git('init', '-b', 'main')
-  if (deliveryProbe || browserRunProbe || nativeFileAccess) {
+  if (deliveryProbe || browserRunProbe || nativeFileAccess || interruptedSwitch) {
     await writeFile(join(projectRoot, 'notes.txt'), 'baseline\n')
     await git('add', 'notes.txt')
     if (browserRunProbe) {
@@ -1955,19 +2210,29 @@ async function createProjectBaseline() {
 
 try {
   if (picker !== pickerSource) await copyFile(pickerSource, picker)
-  if (parallel || resume || deliveryProbe || browserRunProbe || milestoneProbe || nativeExecutor) await createProjectBaseline()
+  if (parallel || resume || deliveryProbe || browserRunProbe || milestoneProbe || nativeExecutor || missingPreference) await createProjectBaseline()
   if (scriptScope) await writeFile(join(projectRoot, 'package.json'), JSON.stringify({ private: true, scripts: { test: 'node taskboard-scope-tool.mjs' } }))
   if (macosScope) await copyFile(new URL('./taskboard-mac-scope-tool.mjs', import.meta.url), scopeToolPath)
-  const sdkPatches = lostReceipt || hostCrashLostReceipt ? [await lossOfSdkReplyPatch()]
+  const sdkPatches = lostReceipt || hostCrashLostReceipt || failedRecovery ? [await lossOfSdkReplyPatch()]
     : hostCrashBeforeReceipt ? [await withholdSdkPromptPatch()] : []
   if (parallel || denied || resume || macosScope || hostCrashBeforeReceipt || interactionProbe || disconnectProbe
-    || nativeExecutor || milestoneProbe || taskToolsProbe || deliveryProbe || browserRunProbe || failedRetryProbe || prDelivery) {
+    || missingPreference || nativeExecutor || milestoneProbe || taskToolsProbe || deliveryProbe || browserRunProbe || failedRetryProbe || prDelivery) {
     const invalid = join(root, 'invalid-approval.yml')
     if (denied) await writeFile(invalid, '- id: approval\n  config:\n    policy: invalid-test-policy\n')
     await once(model.listen(0, '127.0.0.1'), 'listening')
     const scopeFixture = resume && process.platform !== 'darwin' ? 'taskboard-text-only-scope' : undefined
     const patches = denied ? [invalid] : interactionProbe || browserRunProbe ? [await interactionPatch()] : disconnectProbe ? [await disconnectPatch()] : sdkPatches
-    if (nativeExecutor) native = await (await import('./taskboard-native.mjs')).nativeFixture(nativeExecutor, root, installedCliIndex !== -1, nativeFileAccess, nativeFileWorkspace?.promise)
+    if (nativeExecutor) {
+      const { nativeFixture } = await import('./taskboard-native.mjs')
+      native = await nativeFixture(nativeExecutor, root, installedCliIndex !== -1, {
+        fileAccess: interruptedSwitch ? 'write' : nativeFileAccess, workspace: interruptedSwitch ? projectRoot : nativeFileWorkspace?.promise,
+        line: handoffLine, holdFileResult: interruptedSwitch,
+      })
+      if (nativeSwitch || interruptedSwitch || defaultPreference) {
+        nextNative = await nativeFixture(nextExecutor, root, installedCliIndex !== -1,
+          interruptedSwitch ? { fileAccess: 'read', workspace: projectRoot, replyGate: successorReply.promise } : {})
+      }
+    }
     await writeExecutionPatch(`http://127.0.0.1:${model.address().port}`, patches, scopeFixture)
   } else if (openaiDeployment) {
     await once(model.listen(0, '127.0.0.1'), 'listening')
@@ -2043,6 +2308,38 @@ try {
     const path = process.argv[process.argv.indexOf('--team-import') + 1]
     assert.ok(path && !path.startsWith('--'), 'provide the source team fixture backup')
     console.log(JSON.stringify(await receiveTeamFixture(path)))
+  } else if (missingPreference || defaultPreference) {
+    const { verifyExecutorPreference } = await import('./taskboard-browser.mjs')
+    await verifyExecutorPreference(server.url, server.cookie, await realpath(projectRoot), missingPreference, async () => {
+      const [project] = await server.rpc('listProjects', {})
+      const [task] = await server.rpc('listTasks', { projectId: project.id, includeArchived: false })
+      await server.rpc('comment', { request: { projectId: project.id, taskId: task.id, expectedVersion: task.version,
+        commandId: randomUUID(), text: 'Review the latest task activity before dispatch' } })
+    })
+    const [project] = await server.rpc('listProjects', {})
+    const tasks = await server.rpc('listTasks', { projectId: project.id, includeArchived: false })
+    if (missingPreference) {
+      assert.equal(tasks.length, 1)
+      assert.deepEqual((await server.rpc('detail', { projectId: project.id, taskId: tasks[0].id })).runs, [])
+    } else {
+      assert.equal(tasks.length, 2)
+      for (const task of tasks) {
+        const { runs, reviews } = await server.rpc('detail', { projectId: project.id, taskId: task.id })
+        assert.equal(runs.length, 1)
+        assert.equal(runs[0].authorization.executor, task.title === 'Override once' ? 'codex' : 'codely')
+        assert.equal(runs[0].authorization.routeSelection, 'operator-confirmed')
+        assert.deepEqual(runs[0].route, { provider: 'deepseek-official', model: 'deepseek-v4-pro' })
+        assert.equal(task.status, 'in_review')
+        assert.deepEqual(reviews, [])
+      }
+      assert.deepEqual([native.requests.length, nextNative.requests.length], [1, 1])
+    }
+    assert.equal(modelRequests.length, 0)
+    console.log(JSON.stringify({ defaultExecutor: 'codely', missing: missingPreference, runs: missingPreference ? 0 : tasks.length }))
+  } else if (interruptedSwitch) {
+    console.log(JSON.stringify(await verifyInterruptedSwitch()))
+  } else if (nativeSwitch) {
+    console.log(JSON.stringify(await verifyNativeSwitch()))
   } else if (nativeFileAccess && nativeExecutor) {
     const projectId = randomUUID(), taskId = randomUUID()
     const ids = { projectId, taskId }
@@ -2123,7 +2420,7 @@ try {
     console.log(JSON.stringify({ executor: nativeExecutor, fileAccess: nativeFileAccess, nativeActivity: run.nativeActivity, changedFiles: delivery.code.files.length, pendingHumanReview: true }))
   } else if (nativeExecutor) {
     const originalOverlay = await readFile(native.overlay)
-    const { queueNativeRun, returnAndContinueNativeRun, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
+    const { queueNativeRun, returnAndStartNativeRun, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
     await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), nativeExecutor === 'codex' ? 'Codex' : 'Codely')
     const [project] = await server.rpc('listProjects', {})
     const projectId = project.id
@@ -2234,7 +2531,7 @@ try {
     native.confirmRequests()
     await writeFile(native.overlay, originalOverlay)
     const feedback = 'Recheck the retained conversation before delivering.'
-    await returnAndContinueNativeRun(server.url, server.cookie, executor === 'codex' ? 'Codex' : 'Codely', feedback)
+    await returnAndStartNativeRun(server.url, server.cookie, executor === 'codex' ? 'Codex' : 'Codely', feedback)
     const resumed = await pollRun(server.rpc, projectId, task.id, row => row.runId !== restored.runs[0].runId && settled(row))
     assert.equal(resumed.state, 'finished', JSON.stringify(resumed))
     assert.equal(resumed.mode, 'resume')
@@ -2566,9 +2863,10 @@ try {
   }
   }
 } finally {
+  successorReply?.resolve()
   dispatchRelease.resolve()
   try { await server?.stop() } finally {
-    await native?.close()
+    await Promise.all([native?.close(), nextNative?.close()])
     if (model.listening) { model.closeAllConnections(); await new Promise(resolve => model.close(resolve)) }
     if (!prDelivery && !addReceipt) await rm(root, { recursive: true, force: true })
   }

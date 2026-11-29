@@ -1,0 +1,66 @@
+{
+  "checkedAt": "2026-11-29T18:36:23+08:00",
+  "version": "0.1.7-rc.2",
+  "platform": "macOS arm64",
+  "browser": "Chromium",
+  "modelEndpoints": "loopback",
+  "installedResults": [
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "freshSessions": 2,
+      "crossExecutorResumeRejected": true,
+      "linkedDeliveryVersion": 1,
+      "decisions": [
+        "return"
+      ],
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codex",
+        "codely"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "reopenedBeforeAuthorization": true,
+      "staleWorkspaceRejected": true,
+      "readPredecessorEdit": true,
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    },
+    {
+      "executors": [
+        "codely",
+        "codex"
+      ],
+      "generations": [
+        1,
+        2
+      ],
+      "reopenedBeforeAuthorization": true,
+      "staleWorkspaceRejected": true,
+      "readPredecessorEdit": true,
+      "exitSource": "SDK launchd resource coalition",
+      "runStates": [
+        "interrupted",
+        "finished"
+      ],
+      "deliveries": 1,
+      "restoredState": "in_review"
+    }
+  ],
+  "tarballSha256": {
+    "deepseek-ai-dsh-client-ui-taskboard-0.1.7-rc.2.tgz": "dc36244cf2359497f1ba7f0af22ff109f74ac15aa217d4d55141617cbb4cc9e9",
+    "deepseek-ai-dsh-api-taskboard-controller-0.1.7-rc.2.tgz": "a9ef43c8a3f38402e998f4241693029669333ca98bab309aa2110a58ef3b6b95"
+  }
+}

@@ -44,7 +44,10 @@ function toolCommandId(owner: RuntimeBinding, callId: string): CommandId {
 }
 
 const toolAction = { progress: 'run-progress', comment: 'commented', blocked: 'run-blocked' } as const
-const turnEnd = z.object({ data: z.object({ reason: z.object({ kind: z.enum(['completed', 'aborted', 'error', 'blocked', 'max-tokens']) }) }) })
+const turnEnd = z.object({ data: z.object({ reason: z.object({
+  kind: z.enum(['completed', 'aborted', 'error', 'blocked', 'max-tokens']),
+  error: z.unknown().optional(),
+}) }) })
 
 async function storedReceipt(events: NotificationSubscription, input: string, timeoutMs: number): Promise<string | undefined> {
   const timer = setTimeout(() => { events.close() }, timeoutMs)
@@ -255,9 +258,10 @@ export class RunDispatch {
             })
             if (event.data.type === 'turn/end') {
               const end = turnEnd.safeParse(notification.params.event)
-              if (end.success) {
-                runtime.turnOutcome = turnOutcome[end.data.data.reason.kind]
-                await this.finalize(owner, runtime.turnOutcome)
+              const outcome = end.success && turnOutcome(end.data.data.reason)
+              if (outcome) {
+                runtime.turnOutcome = outcome
+                await this.finalize(owner, outcome)
               }
             }
           }

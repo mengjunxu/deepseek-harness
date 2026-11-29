@@ -5,7 +5,7 @@ import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persis
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { z } from 'zod'
-import { runSessionEvent, type SavedTaskRun, type TaskRun, type TurnOutcome } from './execution-domain.ts'
+import { httpStatus, runSessionEvent, sdkErrorCode, type SavedTaskRun, type TaskRun, type TurnOutcome } from './execution-domain.ts'
 import type { RunSessionEvent, TaskRunInputSnapshot } from './types.ts'
 
 const acceptedUserMessage = z.object({
@@ -14,11 +14,25 @@ const acceptedUserMessage = z.object({
   content: z.tuple([z.object({ type: z.literal('text'), text: z.string() })]),
 })
 
-/** Maps the persisted SDK turn reason to the corresponding Run outcome. */
-export const turnOutcome = {
-  completed: 'finished', aborted: 'interrupted', interrupted: 'interrupted', error: 'failed',
-  blocked: 'failed', 'max-tokens': 'failed', forked: undefined,
+const outcomes = {
+  completed: 'finished', aborted: 'interrupted', interrupted: 'interrupted', forked: undefined,
+  blocked: { failure: { code: 'BLOCKED' } }, 'max-tokens': { failure: { code: 'MAX_TOKENS' } },
 } as const
+const errorFacts = z.object({ code: sdkErrorCode.catch('UNKNOWN'), status: httpStatus.optional().catch(undefined) })
+
+/**
+ * Select Run history fields from an observed SDK turn ending.
+ * @param reason - live SDK notification or the same ending read from Session storage.
+ * @returns the Run outcome and classified failure, when the ending belongs to execution.
+ */
+export function turnOutcome(reason: {
+  kind: keyof typeof outcomes | 'error'
+  error?: unknown
+}): TurnOutcome | undefined {
+  if (reason.kind !== 'error') return outcomes[reason.kind]
+  const facts = errorFacts.safeParse(reason.error)
+  return { failure: facts.success ? facts.data : { code: 'UNKNOWN' } }
+}
 
 /**
  * Read the confirmed input fields in SDK message order, including selected file contents.
@@ -146,6 +160,6 @@ export async function recoverSessionPosition(run: TaskRun, signal: AbortSignal):
   if (matches.size !== 1 || !match) return
   const [receipt, seq] = match
   const ending = events.find(event => event.seq > seq && event.type === 'turn/end')
-  const outcome = ending?.type === 'turn/end' ? turnOutcome[ending.data.reason.kind] : undefined
+  const outcome = ending?.type === 'turn/end' ? turnOutcome(ending.data.reason) : undefined
   return { receipt, position: runSessionEvent.parse(last), ...outcome && { outcome } }
 }

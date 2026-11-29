@@ -329,6 +329,8 @@ export interface RunSessionEvent {
 
 /** Predecessor progress observed in the transaction that admitted a subsequent Run. */
 export interface TaskRunCheckpoint {
+  /** Sealed delivery of this predecessor. Null means it ended without one. Older checkpoints omit the field. */
+  delivery?: Pick<DeliverySummary, 'id' | 'version' | 'snapshot'> | null | undefined
   runId: TaskRunId
   sessionId: SessionId
   revision: number
@@ -374,6 +376,14 @@ export interface TaskRunSummary {
   inputAttemptedAt: string | null
   receipt: string | null
   endReason: string | null
+  /** Supervisor or launcher observation recorded at settlement of this Run. */
+  exitSource?: string
+  /** Classified SDK turn failure and an observed provider HTTP status, when available. */
+  sdkFailure?: {
+    code: 'AUTH' | 'QUOTA' | 'RATE_LIMIT' | 'INVALID_REQUEST' | 'CONTEXT_WINDOW_EXCEEDED' | 'NO_ADAPTER'
+      | 'SERVER' | 'TRANSPORT' | 'TIMEOUT' | 'UNKNOWN' | 'BLOCKED' | 'MAX_TOKENS'
+    status?: number | undefined
+  }
 }
 
 /** Scope of the authenticated operator command that authorized one SDK Run. */

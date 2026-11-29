@@ -8081,7 +8081,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskRunCheckpoint',
-    declaration: 'export interface TaskRunCheckpoint {\n    runId: TaskRunId;\n    sessionId: SessionId;\n    revision: number;\n    receipt: string | null;\n    lastEvent: RunSessionEvent | null;\n}',
+    declaration: 'export interface TaskRunCheckpoint {\n    delivery?: Pick<DeliverySummary, \'id\' | \'version\' | \'snapshot\'> | null | undefined;\n    runId: TaskRunId;\n    sessionId: SessionId;\n    revision: number;\n    receipt: string | null;\n    lastEvent: RunSessionEvent | null;\n}',
   },
   {
     name: 'TaskRunId',
@@ -8093,7 +8093,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskRunSummary',
-    declaration: 'export interface TaskRunSummary {\n    codelyCheckpoint?: {\n        sessionId: Branded<\'CodelySessionId\'>;\n        digest: Branded<\'CodelyHistoryDigest\'>;\n    };\n    nativeCheckpoint?: {\n        threadId: Branded<\'NativeThreadId\'>;\n        turnId: Branded<\'NativeTurnId\'>;\n    };\n    nativeActivity?: Partial<Record<NativeActivityKind, number>>;\n    authorization?: TaskRunAuthorization;\n    previousCheckpoint?: TaskRunCheckpoint;\n    route?: TaskboardSdkRoute;\n    runId: TaskRunId;\n    previousRun: TaskRunId | null;\n    state: \'queued\' | \'preparing\' | \'running\' | \'finished\' | \'failed\' | \'canceled\' | \'interrupted\';\n    control: \'normal\' | \'stop_requested\' | \'finalizing\';\n    connection: \'connected\' | \'suspect\' | \'disconnected\';\n    stopFailure: StopFailure | null;\n    launchFailure: string | null;\n    revision: number;\n    workspace: string;\n    branch: string | null;\n    sessionId: SessionId;\n    sessionNotIncluded?: true;\n    lastEvent: RunSessionEvent | null;\n    interactions: TaskInteractionSummary[];\n    priorSessionId: SessionId | null;\n    mode: \'fresh\' | \'resume\';\n    whenReady?: true | undefined;\n    materialReferences: string[];\n    inputAttemptedAt: string | null;\n    receipt: string | null;\n    endReason: string | null;\n}',
+    declaration: 'export interface TaskRunSummary {\n    codelyCheckpoint?: {\n        sessionId: Branded<\'CodelySessionId\'>;\n        digest: Branded<\'CodelyHistoryDigest\'>;\n    };\n    nativeCheckpoint?: {\n        threadId: Branded<\'NativeThreadId\'>;\n        turnId: Branded<\'NativeTurnId\'>;\n    };\n    nativeActivity?: Partial<Record<NativeActivityKind, number>>;\n    authorization?: TaskRunAuthorization;\n    previousCheckpoint?: TaskRunCheckpoint;\n    route?: TaskboardSdkRoute;\n    runId: TaskRunId;\n    previousRun: TaskRunId | null;\n    state: \'queued\' | \'preparing\' | \'running\' | \'finished\' | \'failed\' | \'canceled\' | \'interrupted\';\n    control: \'normal\' | \'stop_requested\' | \'finalizing\';\n    connection: \'connected\' | \'suspect\' | \'disconnected\';\n    stopFailure: StopFailure | null;\n    launchFailure: string | null;\n    revision: number;\n    workspace: string;\n    branch: string | null;\n    sessionId: SessionId;\n    sessionNotIncluded?: true;\n    lastEvent: RunSessionEvent | null;\n    interactions: TaskInteractionSummary[];\n    priorSessionId: SessionId | null;\n    mode: \'fresh\' | \'resume\';\n    whenReady?: true | undefined;\n    materialReferences: string[];\n    inputAttemptedAt: string | null;\n    receipt: string | null;\n    endReason: string | null;\n    exitSource?: string;\n    sdkFailure?: {\n        code: \'AUTH\' | \'QUOTA\' | \'RATE_LIMIT\' | \'INVALID_REQUEST\' | \'CONTEXT_WINDOW_EXCEEDED\' | \'NO_ADAPTER\' | \'SERVER\' | \'TRANSPORT\' | \'TIMEOUT\' | \'UNKNOWN\' | \'BLOCKED\' | \'MAX_TOKENS\';\n        status?: numbe /* …truncated — full shape in source */',
   },
   {
     name: 'TaskStartCommand',
@@ -8433,7 +8433,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TurnOutcome',
-    declaration: 'export type TurnOutcome = NonNullable<TaskRun[\'turnOutcome\']>;',
+    declaration: 'export type TurnOutcome = NonNullable<TaskRun[\'turnOutcome\']> | {\n    failure: NonNullable<TaskRun[\'sdkFailure\']>;\n};',
   },
   {
     name: 'TypertCodec',

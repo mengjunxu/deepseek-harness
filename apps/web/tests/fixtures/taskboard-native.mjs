@@ -21,8 +21,8 @@ function fileReport(access) {
       evidence: written ? 'The native tool wrote notes.txt' : 'The native tool could not write notes.txt' }] })
 }
 
-function codexFileCall(access) {
-  const command = "printf '%s\\n' 'native edit' > notes.txt"
+function codexFileCall(access, line) {
+  const command = access === 'read' ? 'cat notes.txt' : "printf '%s\\n' '" + line.replaceAll("'", "'\\''") + "' > notes.txt"
   const approval = access === 'deny' ? { sandbox_permissions: 'require_escalated', justification: 'Request approval for the fixture edit' } : {}
   return { kind: 'advertisedFunctionCall', choices: [
     { name: 'exec_command', arguments: { cmd: command, ...approval } },
@@ -31,17 +31,21 @@ function codexFileCall(access) {
 }
 
 /** Configure the actual Codex binary, or an explicitly requested signed-in Codely CLI, against loopback. */
-export async function nativeFixture(executor, root, installed, fileAccess, workspace) {
-  const overlay = join(root, 'native.yml')
+export async function nativeFixture(executor, root, installed, { fileAccess, workspace, line = 'native edit', holdFileResult, replyGate } = {}) {
+  const fileResult = holdFileResult ? null : fileAccess === 'read' ? JSON.stringify({ ...JSON.parse(reports[0]),
+    changes: ['Read the uncommitted handoff note'], verification: [{ criterion: 'Synchronize the details', status: 'passed', evidence: 'Read notes.txt' }],
+  }) : fileReport(fileAccess)
+  const overlay = join(root, executor + '.yml')
   const adapter = executor === 'codex' ? 'subagent-codex' : 'subagent-acp'
   const name = installed ? createRequire(join(process.cwd(), 'package.json')).resolve('@deepseek-ai/dsh-' + adapter) : fileURLToPath(new URL('../../../../packages/subagent/' + adapter + '/lib/index.js', import.meta.url))
   let fixture, config
   try {
     if (executor === 'codex') {
       const { startResponsesFixture } = await import('../../../../packages/subagent/subagent-codex/tests/responses-fixture.ts')
+      const reply = text => text === null ? { kind: 'hold' } : { kind: 'complete', text, waitFor: replyGate }
       fixture = await startResponsesFixture(fileAccess
-        ? [codexFileCall(fileAccess), { kind: 'complete', text: fileReport(fileAccess) }]
-        : [...reports, reports[0]].map(text => text === null ? { kind: 'hold' } : { kind: 'complete', text }))
+        ? [codexFileCall(fileAccess, line), reply(fileResult)]
+        : [...reports, reports[0]].map(reply))
       const home = join(root, 'codex')
       await mkdir(home)
       await writeFile(join(home, 'config.toml'), [
@@ -63,13 +67,17 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
         for await (const chunk of req) chunks.push(chunk)
         requests.push({ path: req.url, body: JSON.parse(Buffer.concat(chunks)) })
         const call = fileAccess && requests.length === 1
-        const script = fileAccess ? [undefined, fileReport(fileAccess)] : [...reports, reports[0].replace('Native delivery', 'Revised native delivery')]
+        const script = fileAccess ? [undefined, fileResult] : [...reports, reports[0].replace('Native delivery', 'Revised native delivery')]
         const text = script[requests.length - 1]
         if (text === null) return
+        if (replyGate && !call) await replyGate
+        if (res.destroyed) return
         if (!text && !call) { res.writeHead(400).end(); return }
         res.writeHead(200, { 'Content-Type': 'text/event-stream' })
         const delta = call ? { role: 'assistant', tool_calls: [{ index: 0, id: 'edit-notes', type: 'function',
-          function: { name: 'write_file', arguments: JSON.stringify({ file_path: join(await workspace, 'notes.txt'), content: 'native edit\n' }) } }] }
+          function: { name: fileAccess === 'read' ? 'read_file' : 'write_file',
+            arguments: JSON.stringify(fileAccess === 'read' ? { absolute_path: join(await workspace, 'notes.txt') }
+              : { file_path: join(await workspace, 'notes.txt'), content: line + '\n' }) } }] }
           : { role: 'assistant', content: text }
         for (const [part, finish] of [[delta, null], [{}, call ? 'tool_calls' : 'stop']]) {
           res.write('data: ' + JSON.stringify({ id: 'native', object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
@@ -89,10 +97,10 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
           CODELY_LITELLM_LOGGER_NO_EMIT: '1', DEV: 'true', HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: 'localhost,127.0.0.1' } }
     }
     await writeFile(overlay, JSON.stringify([{ insert: [{ id: 'native-product', name, config: { ...config, providerName: executor } }] }]))
-    return { overlay, close: fixture.close, async waitForHeldRequest() {
+    return { overlay, close: fixture.close, requests: fixture.requests, async waitForHeldRequest() {
       const signal = AbortSignal.timeout(20_000)
       while (fixture.requests.length < 2) await delay(20, undefined, { signal })
-    }, confirmFileResult() {
+    }, confirmFileResult(expectedLine) {
       assert.equal(fixture.requests.length, 2)
       const { body } = fixture.requests[1]
       const result = executor === 'codex' ? body.input.findLast(entry => entry.type === 'function_call_output')?.output
@@ -101,6 +109,7 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
       const text = typeof result === 'string' ? result : JSON.stringify(result)
       if (fileAccess === 'deny') assert.match(text, /denied|reject|cancel|approval policy|not allowed|permission/i)
       else assert.doesNotMatch(text, /denied|reject|cancel|error|failed/i)
+      if (expectedLine) assert.ok(text.includes(expectedLine), 'handoff file read returned: ' + text.slice(0, 400))
     }, confirmContinuation(feedback) {
       assert.equal(fixture.requests.length, 4)
       if (executor === 'codely') {

@@ -1,0 +1,41 @@
+{
+  "checkedAt": "2026-11-29T17:18:08+08:00",
+  "platform": "macOS arm64",
+  "browser": "Chromium",
+  "modelEndpoints": "loopback Responses and Chat Completions",
+  "sourceResult": {
+    "executors": [
+      "codex",
+      "codely"
+    ],
+    "freshSessions": 2,
+    "crossExecutorResumeRejected": true,
+    "linkedDeliveryVersion": 1,
+    "decisions": [
+      "return"
+    ],
+    "restoredState": "in_review"
+  },
+  "installedVersion": "0.1.7-rc.2",
+  "installedResult": {
+    "executors": [
+      "codex",
+      "codely"
+    ],
+    "freshSessions": 2,
+    "crossExecutorResumeRejected": true,
+    "linkedDeliveryVersion": 1,
+    "decisions": [
+      "return"
+    ],
+    "restoredState": "in_review"
+  },
+  "tarballs": 334,
+  "tarballSetSha256": "2da41d74bffc1bd9c329c9716e5995c2b4af640a4188ccf5d330a6ac5bac2772",
+  "fixtureSha256": {
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "594fa04937b9b089b3e62cf36e2e60c110bc72e5b8648723f3ad17562f1b8319",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "66673389424dc12af63b3c70c21c2a4f2eac1f0b672e12f679dcb6d883b34b91",
+    "apps/web/tests/fixtures/taskboard-native.mjs": "ded848aad91d50972c00155f986b8eb9ea5bd202d37bb9229d604d62d3ba363a",
+    "scripts/release/verify-packed-install.ts": "2a7594c8dbb376f2775fa90c1088585b78d509aaf1dc09009b9279fa43dd9d6b"
+  }
+}

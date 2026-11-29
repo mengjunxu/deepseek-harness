@@ -2,6 +2,38 @@
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
 
+## 2026-11-29 接手中止 Run 的工作目录
+
+原生执行器中止前写入的未提交改动，在同一 Host 重启后由另一执行器从原目录实际读回。后继交付保留这份文件差异。已验证 Codex→Codely 和 Codely→Codex。[双向验收](tasks/dsh-p1-taskboard-interrupted-files/handoff.md)。 启动确认及历史输入显示[前序执行器和目录](tasks/dsh-p1-taskboard-checkpoint-source/handoff.md)。目录变动后可[重新检查并授权](tasks/dsh-p1-taskboard-start-recheck/handoff.md)。
+
+## 2026-11-29 工作台保留 SDK 失败分类
+
+被拒的凭据、无效请求及其他已识别的 SDK 失败可在运行历史中核对。工作台保存 SDK 提供的 HTTP 状态，重启对账能从原始 Session 恢复失败。在明确重试前不会重发输入。[验证记录](tasks/dsh-p1-taskboard-sdk-failure/handoff.md)。
+
+## 2026-11-29 运行历史的退出记录
+
+工作台和项目交接按 Run 显示结束原因及已记录的退出观察来源。可在执行器接手后查看前一轮的记录。[说明与验证](tasks/dsh-p1-taskboard-run-outcome/handoff.md)。
+
+## 2026-11-29 恢复备份时核对运行时和租约
+
+同一任务换执行器后，备份恢复会拒绝错配的退出证据、未领取 Run 上的退出证据及重复或倒序的租约代次。旧记录可在没有退出证据时恢复。[任务与验证](tasks/dsh-p1-taskboard-restored-exit/handoff.md)。
+
+## 2026-11-29 工作台默认执行器
+
+操作者可在工作台执行设置中指定当前浏览器的默认执行器，启动时可按 Run 改选。每次授权记录实际选中的执行器。部署不提供默认执行器时，入队前须明确改选。[任务与验证](tasks/dsh-p1-taskboard-default-executor/handoff.md)。
+
+## 2026-11-29 原生 Run 中止后接手
+
+Codex 或 Codely 运行中均可停止。Host 确认 macOS 进程范围退出并释放原目录后，操作者可将同一任务移回待办，为另一执行器授权新 Run。SQLite 保留中止记录，新交付仍待验收。[交接与验证](tasks/dsh-p1-taskboard-interrupted-switch/handoff.md)。 后继执行期间[重放原 Run 的停止操作](tasks/dsh-p1-taskboard-stale-stop/handoff.md)已在两个方向验证。
+
+## 2026-11-29 同一任务切换执行器
+
+退回 Codex 交付后，在同一个任务上为 Codely 授权新 Run。Codely 收到退回意见，独立会话中的请求通过首轮专用材料标记核对。SQLite 保留两次授权、两份交付和一次人工退回，重启后第二份交付仍待验收。[交接与验证](tasks/dsh-p1-taskboard-executor-switch/handoff.md)。
+
+## 2026-11-29 前序 Run 的交付引用
+
+任务退回后，操作者可在下一次启动确认中核对直接前序 Run 的交付 ID、版本和快照指纹。Run 保存该引用，项目交接也会带出。前序 Run 未产生交付时，引用为空。[交接与验证](tasks/dsh-p1-taskboard-delivery-checkpoint/handoff.md)。
+
 ## 2026-11-29 跨任务复用 OpenAI 凭据
 
 已在独立安装的 macOS 工作台中，用同一个已登录页面创建并启动两个任务。两次请求均携带 Host 提供的同一份测试密钥，使用不同的 SDK Session；测试密钥未出现在任务规格、请求正文或业务备份中。[交接与实测](tasks/dsh-p1-taskboard-shared-openai-credential/handoff.md)。

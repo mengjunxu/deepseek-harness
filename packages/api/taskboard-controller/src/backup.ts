@@ -9,9 +9,9 @@ import { z } from 'zod'
 import { checkRelations } from './relations.ts'
 import { startCommand, taskboardDomain, type TaskRecord } from './domain.ts'
 import { operatorStartFingerprint, reviewFingerprint } from './execution.ts'
-import { continuesSession, matchesWorkspace, runAuthorization, validationResults, verifyCriteria,
+import { continuesSession, matchesWorkspace, runAuthorization, runExitObservation, validationResults, verifyCriteria,
   verifyNativeSuccessor, verifyReviewEvidence, verifyReturnAssessment, verifyProjectCheck,
-  type SavedTaskRun, type TaskDelivery, type TaskReview } from './execution-domain.ts'
+  type SavedTaskRun, type TaskDelivery, type TaskReview, type TaskRun } from './execution-domain.ts'
 import type { CommandId, DeliveryId, ProjectId, TaskboardRestore, TaskId, TaskRunId } from './types.ts'
 
 type Tx = DomainTransaction<typeof taskboardDomain>
@@ -69,8 +69,9 @@ function sessionKey(run: SavedTaskRun): string {
   return JSON.stringify([home, sessionId])
 }
 
-function validateRunHistory(task: TaskRecord, runs: ReadonlyMap<TaskRunId, SavedTaskRun>, admitted: Set<TaskRunId>): void {
-  let latest: SavedTaskRun | undefined
+function validateRunHistory(task: TaskRecord, runs: ReadonlyMap<TaskRunId, SavedTaskRun>, admitted: Set<TaskRunId>,
+  deliveriesByRun: ReadonlyMap<TaskRunId, TaskDelivery>): void {
+  let latest: TaskRun | undefined
   for (const event of task.activity) {
     if (event.action !== 'run-requested') continue
     const run = event.runId && runs.get(brandString<TaskRunId>(event.runId))
@@ -80,10 +81,18 @@ function validateRunHistory(task: TaskRecord, runs: ReadonlyMap<TaskRunId, Saved
     }
     const current = run.admission
     if (current.previousRun !== (latest?.admission.runId ?? null)) throw new Error('backup has invalid Run history')
+    if (latest && run.generation !== null && run.generation <= latest.generation) {
+      throw new Error('backup Run lease generations are out of order')
+    }
     const point = run.previousCheckpoint
     if (point && (!latest || point.runId !== latest.admission.runId || point.sessionId !== latest.admission.session.sessionId
       || point.revision !== latest.taskRevision || (point.receipt !== null && point.receipt !== latest.receipt)
       || !isDeepStrictEqual(point.lastEvent, latest.lastEvent ?? null))) throw new Error('backup has an inconsistent Run checkpoint')
+    if (point?.delivery !== undefined) {
+      const delivery = deliveriesByRun.get(point.runId)
+      const expected = delivery ? { id: delivery.id, version: delivery.version, snapshot: delivery.snapshot } : null
+      if (!isDeepStrictEqual(point.delivery, expected)) throw new Error('backup has an inconsistent checkpoint delivery')
+    }
     if (current.mode === 'resume' ? !latest || (current.authorization?.executor === 'codex' && !latest.nativeCheckpoint)
       || (current.authorization?.executor === 'codely' && !latest.codelyCheckpoint) || !continuesSession(latest.admission, current)
       : latest?.admission.session.sessionId === current.session.sessionId) throw new Error('backup has invalid Run history')
@@ -173,8 +182,16 @@ function validateRelations(snapshot: Payload): void {
       || !isDeepStrictEqual(latest.acceptance, task.acceptance)) throw new Error('backup has invalid requirements history')
   }
   const sessions = new Map<string, TaskId>()
+  const generations = new Set<number>()
   for (const [id, run] of runs) {
     const a = run.admission
+    if (run.exitEvidence && !runExitObservation(run).exitSource) {
+      throw new Error('backup exit evidence does not belong to a claimed Run')
+    }
+    if (run.generation !== null) {
+      if (generations.has(run.generation)) throw new Error('backup contains duplicate Run lease generations')
+      generations.add(run.generation)
+    }
     const task = tasks.get(a.taskId)
     const revision = task?.revisions[run.taskRevision - 1]
     if (!revision || run.input.title !== revision.title || run.input.description !== revision.description.trim()
@@ -203,6 +220,7 @@ function validateRelations(snapshot: Payload): void {
     sessions.set(key, a.taskId)
   }
   if (snapshot.queue.some(id => !runs.has(id))) throw new Error('backup queue references a missing Run')
+  const deliveriesByRun = unique(snapshot.deliveries, item => item.runId)
   const admitted = new Set<TaskRunId>()
   for (const [id, entry] of tasks) {
     const modelCommands = new Set<CommandId>()
@@ -212,7 +230,7 @@ function validateRelations(snapshot: Payload): void {
         || delivery?.taskId !== id || delivery.snapshot !== attempt.snapshot) throw new Error('backup has an unbound model review')
       modelCommands.add(attempt.commandId)
     }
-    validateRunHistory(entry, runs, admitted)
+    validateRunHistory(entry, runs, admitted, deliveriesByRun)
     if (entry.task.relations) checkRelations(entry.task, entry.task.relations, key => tasks.get(key)?.task)
     const latest = entry.latestRun ? runs.get(brandString<TaskRunId>(entry.latestRun)) : undefined
     const active = entry.activeRun ? runs.get(brandString<TaskRunId>(entry.activeRun)) : undefined
@@ -300,7 +318,8 @@ export class TaskboardBackup {
       sessionId: run.admission.session.sessionId, ...(run.previousCheckpoint && { previousCheckpoint: run.previousCheckpoint }),
       ...(run.admission.model && { route: { provider: run.admission.session.provider, model: run.admission.model } }),
       revision: run.taskRevision, state: run.state, workspace: run.admission.workspace, receipt: run.receipt,
-      createdAt: run.createdAt, endedAt: run.endedAt, endReason: run.endReason,
+      createdAt: run.createdAt, endedAt: run.endedAt, endReason: run.endReason, ...runExitObservation(run),
+      ...(run.sdkFailure && { sdkFailure: run.sdkFailure }),
       ...(run.nativeActivity && { nativeActivity: run.nativeActivity }),
       ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
       ...(run.codelyCheckpoint && { codelyCheckpoint: run.codelyCheckpoint }),

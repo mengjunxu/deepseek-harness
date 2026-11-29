@@ -130,6 +130,11 @@ async function addTask(page, board, title, description, riskLevel, workflow) {
 export function queueOpenaiTasks(url, cookie, titles) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: 'SDK review', exact: true }).click()
+    await board.getByRole('region', { name: 'Blocked', exact: true }).getByRole('button', { name: 'Dispatch fixture' }).click()
+    const retry = board.getByRole('complementary', { name: 'Dispatch fixture' })
+    await retry.getByText('Previous runs', { exact: true }).click()
+    await retry.getByText('Provider rejected the credentials', { exact: false }).waitFor()
+    await retry.getByRole('button', { name: 'Close', exact: true }).click()
     for (const title of titles) {
       const detail = await addTask(page, board, title, 'Use the configured OpenAI deployment')
       await detail.getByRole('button', { name: 'Start run' }).click()
@@ -141,12 +146,57 @@ export function queueOpenaiTasks(url, cookie, titles) {
   })
 }
 
+/** Check the browser preference across a reload, per-Run overrides and an unavailable deployment. */
+export function verifyExecutorPreference(url, cookie, directory, unavailable, changeTask) {
+  return withTaskboard(url, cookie, async (page, board, taskboard) => {
+    const first = await createTask(page, board, directory, 'Override once', 'Read the confirmed fixture requirements')
+    await board.getByText('Execution settings', { exact: true }).click()
+    const preference = board.getByLabel('Default executor in this browser')
+    if (unavailable) {
+      assert.equal(await preference.inputValue(), 'codely')
+      await first.getByRole('button', { name: 'Start run' }).click()
+      const start = page.getByRole('dialog', { name: 'Start run' })
+      await start.getByRole('alert').getByText(/Codely is unavailable/).waitFor()
+      assert.equal(await start.getByRole('button', { name: 'Queue run' }).isEnabled(), false)
+      await start.getByRole('button', { name: 'DSH SDK', exact: true }).click()
+      await expect(start.getByRole('button', { name: 'Queue run' })).toBeEnabled()
+      await changeTask()
+      await start.getByRole('alert').getByText(/This task changed/).waitFor()
+      await expect(start.getByRole('button', { name: 'Queue run' })).toBeDisabled()
+      await start.getByRole('button', { name: 'Cancel' }).click()
+      assert.equal(await preference.inputValue(), 'codely')
+      return
+    }
+    assert.equal(await preference.inputValue(), 'dsh-sdk')
+    await preference.selectOption('codely')
+    await page.reload()
+    await dismissSetup(page, false)
+    await taskboard.click()
+    await board.getByText('Execution settings', { exact: true }).click()
+    assert.equal(await preference.inputValue(), 'codely')
+    await board.getByRole('button', { name: 'Override once', exact: true }).click()
+    const start = page.getByRole('dialog', { name: 'Start run' })
+    await first.getByRole('button', { name: 'Start run' }).click()
+    assert.equal(await start.getByRole('button', { name: 'Codely', exact: true }).getAttribute('aria-pressed'), 'true')
+    await start.getByRole('button', { name: 'Codex', exact: true }).click()
+    await start.getByRole('button', { name: 'Queue run' }).click()
+    await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Override once' }).waitFor({ timeout: 60_000 })
+    const second = await addTask(page, board, 'Use default', 'Use the default executor for a second task')
+    await second.getByRole('button', { name: 'Start run' }).click()
+    assert.equal(await start.getByRole('button', { name: 'Codely', exact: true }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await start.getByRole('checkbox', { name: 'Save this Codely conversation on this device' }).isChecked(), false)
+    await start.getByRole('button', { name: 'Queue run' }).click()
+    await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Use default' }).waitFor({ timeout: 60_000 })
+  }, true, unavailable ? page => page.addInitScript(() => { localStorage.setItem('dsh.taskboard.defaultExecutor', JSON.stringify('codely')) }) : undefined)
+}
+
 /** Select a native adapter in the Run dialog, leaving the submitted delivery for human review. */
-export function queueNativeRun(url, cookie, directory, executor) {
+export function queueNativeRun(url, cookie, directory, executor, material) {
   return withTaskboard(url, cookie, async (page, board) => {
     const detail = await createTask(page, board, directory, 'Native delivery task', 'Read the confirmed fixture requirements')
     await detail.getByRole('button', { name: 'Start run' }).click()
     const start = page.getByRole('dialog', { name: 'Start run', exact: true })
+    if (material) await start.locator('input[type=file]').setInputFiles({ name: 'codex-only.txt', mimeType: 'text/plain', buffer: Buffer.from(material) })
     const choice = start.getByRole('button', { name: executor, exact: true })
     await choice.click()
     assert.equal(await choice.getAttribute('aria-pressed'), 'true')
@@ -158,8 +208,8 @@ export function queueNativeRun(url, cookie, directory, executor) {
   })
 }
 
-/** Authorize continuation of the retained native turn from the original task. */
-export function returnAndContinueNativeRun(url, cookie, executor, feedback) {
+/** Return a delivery and authorize the same native conversation or a fresh Run on the selected executor. */
+export function returnAndStartNativeRun(url, cookie, executor, feedback, switchFrom) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
     await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
@@ -169,6 +219,7 @@ export function returnAndContinueNativeRun(url, cookie, executor, feedback) {
     await review.getByRole('textbox', { name: 'Review feedback' }).fill(feedback)
     await review.getByRole('button', { name: 'Return for changes' }).click()
     await review.waitFor({ state: 'detached' })
+    if (switchFrom) await switchFrom.checkReturned()
     await board.getByRole('region', { name: 'To do', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
     await board.getByRole('button', { name: 'Start run' }).click()
     const start = page.getByRole('dialog', { name: 'Start run', exact: true })
@@ -178,19 +229,82 @@ export function returnAndContinueNativeRun(url, cookie, executor, feedback) {
     const retention = start.getByRole('checkbox', { name: `Save this ${executor} conversation on this device` })
     assert.equal(await retention.isChecked(), false)
     await retention.check()
-    await resume.click()
+    if (switchFrom) {
+      assert.equal(await resume.isEnabled(), false)
+      await start.getByText('Previous run checkpoint', { exact: true }).click()
+      await start.getByText(switchFrom.delivery.id, { exact: true }).waitFor()
+      await start.getByText(switchFrom.delivery.snapshot, { exact: true }).waitFor()
+    } else {
+      await resume.click()
+    }
     await start.getByRole('button', { name: 'Queue run' }).click()
     await start.waitFor({ state: 'detached' })
-  })
+  }, !switchFrom)
+}
+
+/** Stop the active native Run and wait for the task to move to Blocked. */
+export function stopNativeRun(url, cookie) {
+  return withTaskboard(url, cookie, async (_page, board) => {
+    await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
+    await board.getByRole('region', { name: 'In progress', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
+    const detail = board.getByRole('complementary', { name: 'Native delivery task' })
+    await detail.getByRole('button', { name: 'Stop run', exact: true }).click()
+    await board.getByRole('region', { name: 'Blocked', exact: true }).getByRole('button', { name: 'Native delivery task' }).waitFor()
+  }, false)
+}
+
+async function checkNativePredecessor(dialog, source) {
+  const summary = dialog.getByText('Previous run checkpoint', { exact: true })
+  await summary.click()
+  const facts = summary.locator('..')
+  await expect(facts.locator('dt:text-is("Execution directory") + dd')).toHaveText(source.workspace)
+  await expect(facts.locator('dt:text-is("Run ID") + dd')).toHaveText(source.runId)
+  await expect(facts.locator('dt:text-is("Executor") + dd')).toHaveText(source.authorization.executor === 'codex' ? 'Codex' : 'Codely')
+}
+
+/** Plan the stopped task and authorize a fresh Run in the original directory. */
+export function startStoppedNativeTask(url, cookie, executor, source, workspaceChange) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
+    await board.getByRole('region', { name: 'Blocked', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
+    const detail = board.getByRole('complementary', { name: 'Native delivery task' })
+    await detail.getByRole('button', { name: 'Move to To do' }).click()
+    await detail.getByRole('button', { name: 'Start run' }).click()
+    const start = page.getByRole('dialog', { name: 'Start run' })
+    await start.getByRole('button', { name: executor, exact: true }).click()
+    await checkNativePredecessor(start, source)
+    assert.equal(await start.getByRole('button', { name: 'Continue previous session' }).isEnabled(), false)
+    assert.equal(await start.getByRole('button', { name: 'Original folder' }).getAttribute('aria-pressed'), 'true')
+    await expect(start.getByRole('button', { name: 'Queue run' })).toBeEnabled()
+    await workspaceChange.edit()
+    await start.getByRole('button', { name: 'Queue run' }).click()
+    await page.getByText(/workspace changed; confirm it again/).waitFor()
+    await workspaceChange.checkRejected()
+    await start.getByRole('button', { name: 'Check folder again' }).click()
+    await expect(start.getByRole('button', { name: executor, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await start.getByRole('button', { name: 'Queue run' }).click()
+    await start.waitFor({ state: 'detached' })
+  }, false)
 }
 
 /** Open the revised Codely delivery and leave the acceptance decision with the operator. */
-export function inspectCodelyResubmission(url, cookie) {
+export function inspectCodelyResubmission(url, cookie, deliveryName = /Revised native delivery/, stoppedRun) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
     await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
     const detail = board.getByRole('complementary', { name: 'Native delivery task' })
-    await detail.getByRole('button', { name: /Revised native delivery/ }).click()
+    if (stoppedRun) {
+      const history = detail.locator('details').filter({ has: page.getByText('Previous runs', { exact: true }) })
+      await history.locator('summary').first().click()
+      const previous = history.getByRole('listitem')
+      await previous.getByText('Run outcome ' + stoppedRun.endReason, { exact: true }).waitFor()
+      await previous.getByText('Exit observation ' + stoppedRun.exitSource, { exact: true }).waitFor()
+      await detail.getByRole('button', { name: 'Saved input', exact: true }).first().click()
+      const saved = page.getByRole('dialog', { name: 'Saved input' })
+      await checkNativePredecessor(saved, stoppedRun)
+      await saved.getByRole('button', { name: 'Close' }).click()
+    }
+    await detail.getByRole('button', { name: deliveryName }).click()
     const review = page.getByRole('dialog', { name: 'Review delivery' })
     await review.getByRole('button', { name: 'Accept delivery' }).waitFor()
     await review.getByRole('button', { name: 'Return for changes' }).waitFor()
@@ -539,7 +653,7 @@ export function verifyTaskboardRunPage(url, cookie, directory, noModelReview, co
 }
 
 /** Return a reviewed delivery, approve one repair and inspect the replacement before accepting. */
-export function verifyReviewedRepair(url, cookie, feedback, checkReturned) {
+export function verifyReviewedRepair(url, cookie, feedback, original, checkReturned) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: 'Browser delivery task', exact: true }).click()
     const detail = board.getByRole('complementary', { name: 'Browser delivery task' })
@@ -557,8 +671,16 @@ export function verifyReviewedRepair(url, cookie, feedback, checkReturned) {
     await review.waitFor({ state: 'detached' })
     await detail.getByText('To do', { exact: true }).waitFor()
     await checkReturned()
+    await page.setViewportSize({ width: 1080, height: 640 })
     await detail.getByRole('button', { name: 'Start run' }).click()
     const start = page.getByRole('dialog', { name: 'Start run' })
+    const checkPredecessor = async dialog => {
+      await dialog.getByText('Previous run checkpoint', { exact: true }).click()
+      await dialog.getByText(original.id, { exact: true }).waitFor()
+      await dialog.getByText(original.snapshot, { exact: true }).waitFor()
+      await dialog.getByText(`v${original.version} ·`, { exact: false }).waitFor()
+    }
+    await checkPredecessor(start)
     await start.getByRole('button', { name: 'Original folder' }).click()
     await start.getByRole('button', { name: 'Queue run' }).click()
     await start.waitFor({ state: 'detached' })
@@ -572,6 +694,8 @@ export function verifyReviewedRepair(url, cookie, feedback, checkReturned) {
     assert.equal(await review.getByRole('region', { name: 'Human decision' }).count(), 0)
     await review.getByRole('button', { name: 'Accept delivery' }).click()
     await detail.getByText('Done', { exact: true }).waitFor()
+    await detail.getByRole('button', { name: 'Saved input' }).first().click()
+    await checkPredecessor(page.getByRole('dialog', { name: 'Saved input' }))
   }, true, undefined, true)
 }
 
@@ -586,7 +710,11 @@ export function startFreshAfterRestore(url, cookie, previous, afterRejectedResum
     const start = page.getByRole('dialog', { name: 'Start run' })
     await start.getByRole('button', { name: 'Continue previous session' }).click()
     const checkPosition = async (dialog) => {
-      await dialog.getByText('Previous run checkpoint', { exact: true }).click()
+      const summary = dialog.getByText('Previous run checkpoint', { exact: true })
+      await summary.click()
+      const facts = summary.locator('..')
+      await expect(facts.locator('dt:text-is("Execution directory") + dd')).toHaveText(previous.workspace)
+      await expect(facts.locator('dt:text-is("Executor")')).toHaveCount(0)
       await dialog.getByText(previous.runId, { exact: true }).waitFor()
       await dialog.getByText(previous.sessionId, { exact: true }).waitFor()
       await dialog.getByText(previous.receipt, { exact: true }).waitFor()
