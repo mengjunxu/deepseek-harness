@@ -255,6 +255,8 @@ export interface TaskStopCommand extends TaskCommand {
 export interface TaskStartCommand extends TaskCommand {
   /** Authorize local Codex history retention for this invocation, including a selected continuation. */
   persistNativeThread?: true | undefined
+  /** Authorize recording a verified Codely history receipt for this Run. */
+  retainCodelyHistory?: true | undefined
   /** Omission authorizes the SDK model loop. A native selection authorizes one invocation. */
   nativeExecutor?: NativeTaskExecutor | undefined
   /** Provider and model shown for confirmation, when supplied by the caller. */
@@ -336,7 +338,9 @@ export interface TaskRunCheckpoint {
 
 /** Execution projection for the project detail page. */
 export interface TaskRunSummary {
-  /** Counts of native protocol observations collected before the executor returned. */
+  /** Codely position verified against the original working directory and ordered history. */
+  codelyCheckpoint?: { sessionId: Branded<'CodelySessionId'>; digest: Branded<'CodelyHistoryDigest'> }
+  /** Completed Codex thread and turn. */
   nativeCheckpoint?: { threadId: Branded<'NativeThreadId'>; turnId: Branded<'NativeTurnId'> }
   nativeActivity?: Partial<Record<NativeActivityKind, number>>
   /** Operator start command and its route choice, when recorded by the admitting Host. */
@@ -379,6 +383,8 @@ export interface TaskRunAuthorization {
   taskVersion: number
   executor: 'dsh-sdk' | NativeTaskExecutor
   persistNativeThread?: true | undefined
+  /** Authorize recording a verified Codely history receipt for this Run. */
+  retainCodelyHistory?: true | undefined
   routeSelection: 'operator-confirmed' | 'deployment-default'
   scope: 'queue-once' | 'when-ready-once'
 }

@@ -1098,6 +1098,33 @@ describe('dsh-subagent-acp', () => {
     }
   })
 
+  it('reaps both processes when disposed during Codely receipt verification', async ({ task }) => {
+    const tmp = mkdtempSync(join(tmpdir(), 'acp-verify-'))
+    const ready = join(tmp, 'ready')
+    const go = join(tmp, 'go')
+    const children: SubprocessHandle[] = []
+    try {
+      const run = await startAcpRun({ ...request(), codelyHistory: 'retain' }, {
+        command: process.execPath, args: [mockServer], cwd: tmp, permission: 'reject', env: {},
+        disposeEofGraceMs: 100, disposeGraceMs: 100,
+        spawn(spec) {
+          const child = spawnSubprocess(children.length === 0 ? spec : {
+            ...spec, env: { MOCK_NEWSESSION_READY: ready, MOCK_NEWSESSION_GO: go },
+          })
+          children.push(child)
+          return child
+        },
+      })
+      try {
+        await waitForFile(ready, task.timeout)
+        await run.dispose()
+        expect((await run.result).stopReason).toBe('aborted')
+        expect(children).toHaveLength(2)
+        for (const child of children) expect(await child.waitForExit()).toBe(true)
+      } finally { await run.dispose() }
+    } finally { rmSync(tmp, { recursive: true, force: true }) }
+  })
+
   it('rejects after cleanup when the signal aborts during newSession', async ({ task }) => {
     // Gate the child at newSession: it signals `ready` and blocks until `go`.
     // We cancel WHILE newSession is pending (sessionId still undefined, so the

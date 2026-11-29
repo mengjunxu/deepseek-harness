@@ -3282,6 +3282,8 @@ export interface Config {
 export interface Config {
   /** Provider name on `ctx.subagents` (default `acp`). */
   providerName: string
+  /** Allow Host callers to verify retained sessions through Codely’s replace_history extension. */
+  codelyHistory?: boolean
   /** The executable to spawn for each run (the child ACP agent). */
   command: string
   /** Arguments passed to {@link command}. */

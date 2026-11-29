@@ -50,6 +50,7 @@ export const queuedRunCommand = command.extend({ runId: id.transform(brandString
 /** Run request with operator-confirmed directory and input selection. */
 export const startCommand = command.extend({
   persistNativeThread: z.literal(true).optional(),
+  retainCodelyHistory: z.literal(true).optional(),
   nativeExecutor: z.enum(['codex', 'codely']).optional(),
   confirmedScript: projectScript.optional(),
   confirmedRoute: z.strictObject({ provider: text, model: text }).optional(),

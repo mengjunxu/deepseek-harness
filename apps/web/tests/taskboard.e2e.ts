@@ -43,11 +43,12 @@ it('holds the claimed lease and sends no input when SDK permission activation fa
   expect(JSON.parse(stdout)).toEqual({ permissionBlockedInput: true, modelRequests: 0, leaseRetained: true })
 })
 
-it.skipIf(process.platform !== 'darwin')('loads the documented OpenAI-only route and retries an SDK Run after a credential rejection', async () => {
+it.skipIf(process.platform !== 'darwin')('reuses the configured OpenAI credential across browser Tasks and retries a rejected SDK Run', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--openai-deployment'], { timeout: 100_000 })
-  expect(JSON.parse(stdout)).toEqual({ failedInputRetained: true, freshRetryLinked: true, modelRequests: 2,
-    provider: 'openai', model: 'gpt-5.4-mini', endpoint: '/v1/responses' })
+  expect(JSON.parse(stdout)).toEqual({ failedInputRetained: true, freshRetryLinked: true, modelRequests: 4,
+    provider: 'openai', model: 'gpt-5.4-mini', endpoint: '/v1/responses', independentBrowserTasks: 2, independentSessions: 2,
+    sharedCredentialVerified: true, credentialAbsentFromSpecsAndBackup: true })
 })
 
 it.skipIf(process.platform !== 'darwin')('rejects a changed SDK patch before sending queued input or resuming a Session', async () => {

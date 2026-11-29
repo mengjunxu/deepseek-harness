@@ -27,6 +27,8 @@ export const inject = ['subagents', 'subprocess']
 export interface Config {
   /** Provider name on `ctx.subagents` (default `acp`). */
   providerName: string
+  /** Allow Host callers to verify retained sessions through Codely’s replace_history extension. */
+  codelyHistory?: boolean
   /** The executable to spawn for each run (the child ACP agent). */
   command: string
   /** Arguments passed to {@link command}. */
@@ -65,6 +67,7 @@ export interface Config {
 
 export const Config: z<Config> = z.object({
   providerName: z.string().default('acp'),
+  codelyHistory: z.boolean().default(false),
   command: z.string().required(),
   args: z.array(z.string()).default([]),
   cwd: z.string(),
@@ -138,11 +141,7 @@ function resolveCwd(configured: string | undefined, request: SubagentStartReques
   return assertUsableCwd('parent session cwd', parentCwd)
 }
 
-/**
- * The ACP provider. Advertises NO start-time capabilities: an out-of-process
- * child cannot honor `agentOptions`/`outputSchema`/`maxDepth`/`toolFilter`/
- * `persona` (the service rejects a request needing any before `start` runs).
- */
+/** The child owns its model and tools. Codely history verification requires deployment opt-in. */
 class AcpProvider implements SubagentProvider {
   readonly capabilities: SubagentCapabilities = {
     agentOptions: false,
@@ -151,12 +150,14 @@ class AcpProvider implements SubagentProvider {
     toolFilter: false,
     persona: false,
   }
-  // Context contract: an out-of-process ACP child starts fresh — no parent conversation crosses the process boundary.
+  // The child can reopen its own conversation but never inherits the parent conversation.
   readonly inheritsParentContext = false
 
   get usesParentCwd(): boolean { return this.config.cwd === undefined }
 
-  constructor(readonly name: string, private readonly ctx: Context, private readonly config: ResolvedConfig) {}
+  constructor(readonly name: string, private readonly ctx: Context, private readonly config: ResolvedConfig) {
+    if (config.codelyHistory) this.capabilities = { ...this.capabilities, codelyHistory: true }
+  }
 
   start(request: ResolvedSubagentStartRequest) {
     if (request.signal.aborted) {

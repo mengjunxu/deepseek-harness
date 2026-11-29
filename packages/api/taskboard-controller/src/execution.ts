@@ -240,21 +240,25 @@ export class TaskExecutions {
    * @param counts - payload-free counts validated by the Host.
    * @param checkpoint - completed native turn when the operator authorized retention.
    */
-  recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun['nativeActivity']>, checkpoint?: TaskRun['nativeCheckpoint']): Promise<void> {
+  recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun['nativeActivity']>, checkpoint?: TaskRun['nativeCheckpoint'] | TaskRun['codelyCheckpoint']): Promise<void> {
     return this.domain.transaction((tx) => {
       const run = taskToolRun(tx, owner)
       const executor = run.admission.authorization?.executor
       if (executor !== 'codex' && executor !== 'codely') throw new Error('native activity requires a native Run')
-      if (checkpoint && !run.admission.authorization?.persistNativeThread) throw new Error('native thread retention was not authorized')
+      const codely = checkpoint && 'sessionId' in checkpoint ? checkpoint : undefined
+      const codex = checkpoint && 'threadId' in checkpoint ? checkpoint : undefined
+      if (codely && !run.admission.authorization?.retainCodelyHistory) throw new Error('Codely history retention was not authorized')
+      if (codex && !run.admission.authorization?.persistNativeThread) throw new Error('native thread retention was not authorized')
       if (checkpoint && run.admission.mode === 'resume') {
         const prior = run.admission.previousRun && tx.get('runs', run.admission.previousRun)
-        verifyNativeSuccessor(prior?.nativeCheckpoint, checkpoint)
+        verifyNativeSuccessor(prior?.codelyCheckpoint ?? prior?.nativeCheckpoint, checkpoint)
       }
       if (run.nativeActivity) {
-        if (!isDeepStrictEqual(run.nativeActivity, counts) || !isDeepStrictEqual(run.nativeCheckpoint, checkpoint)) throw new Error('native activity already recorded')
+        if (!isDeepStrictEqual(run.nativeActivity, counts) || !isDeepStrictEqual(run.codelyCheckpoint ?? run.nativeCheckpoint, checkpoint)) throw new Error('native activity already recorded')
         return
       }
-      if (checkpoint) run.nativeCheckpoint = checkpoint
+      if (codex) run.nativeCheckpoint = codex
+      if (codely) run.codelyCheckpoint = codely
       run.nativeActivity = counts
       tx.set('runs', owner.runId, run)
     })
@@ -306,6 +310,7 @@ export class TaskExecutions {
         if (prior.fingerprint !== hash) throw new Error('task tool call identity reused with different input')
         return { commandId: id, version: prior.version, revision: prior.revision }
       }
+      if (run.admission.authorization?.retainCodelyHistory && !run.codelyCheckpoint) throw new Error('missing verified Codely history for delivery')
       if (run.deliveryDraft) throw new Error('this Run has already submitted a delivery')
       if (task.task.version !== submission.expectedVersion) throw new Error('task version conflict')
       verifyCriteria(run.input.acceptance, submission.verification)
@@ -565,7 +570,8 @@ export class TaskExecutions {
       const sessionKey = JSON.stringify([target.home, target.sessionId])
       if (request.mode === 'resume') {
         const old = previous?.admission
-        if (!old || (request.authorization?.executor === 'codex' && !previous.nativeCheckpoint) || !continuesSession(old, request) || tx.get('sessions', sessionKey) !== request.taskId) {
+        if (!old || (request.authorization?.executor === 'codex' && !previous.nativeCheckpoint)
+          || (request.authorization?.executor === 'codely' && !previous.codelyCheckpoint) || !continuesSession(old, request) || tx.get('sessions', sessionKey) !== request.taskId) {
           throw new Error('resume requires the original session, directory and branch')
         }
       } else if (tx.get('sessions', sessionKey) || previous?.admission.session.sessionId === target.sessionId) {

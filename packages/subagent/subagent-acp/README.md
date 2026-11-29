@@ -31,7 +31,7 @@ Mount this provider when a composition needs a fully isolated, out-of-process ch
 
 ### When to choose it
 
-Choose this backend when the child must run with its own runtime, model, and tools in a separate process — for example an ACP agent from another project — or when you want delegation that cannot touch the parent harness. Choose an in-process backend when the child must share the parent's composition or honor parent-enforced capabilities: this provider advertises no optional start-time capabilities, so the seam rejects requests for `agentOptions`, structured output, depth caps, tool filters, or personas rather than silently omitting them.
+Choose this backend when the child must run with its own runtime, model, and tools in a separate process — for example an ACP agent from another project — or when you want delegation that cannot touch the parent harness. Choose an in-process backend when the child must share the parent's composition or honor parent-enforced capabilities: the service rejects requests for `agentOptions`, structured output, depth caps, tool filters, or personas.
 
 ### Configuration
 
@@ -41,6 +41,7 @@ Choose this backend when the child must run with its own runtime, model, and too
 | `command` | required | Executable spawned for each run (the child ACP agent) |
 | `args` | `[]` | Command arguments |
 | `cwd` | parent session cwd | Working-directory override for the child process and its ACP session |
+| `codelyHistory` | `false` | Enable history receipts for Codely’s ACP extension |
 | `permission` | `reject` | Auto-answer permission requests by rejecting, or choosing the first `allow_once` or `allow_always` option (`allow`) |
 | `env` | `{}` | Explicit child environment layered over the credential-scrubbed parent environment |
 | `disposeEofGraceMs` | `6000` | Grace after stdin EOF before platform termination |
@@ -68,6 +69,8 @@ A DeepSeek Harness child uses the product launcher and an explicit absolute `DSH
 A successful run returns the child's final streamed assistant text as the result output. The child's session, model, and tools come from the child process itself — the parent supplies only the task and the working directory. The stop reason maps `end_turn` to `completed`, `max_tokens` to `max-tokens`, `refusal` to `refusal`, `cancelled` to `aborted`, and every other value to `error`. A failed published run preserves partial assistant text in `output` and returns safe structured detail separately in `diagnostic`.
 
 A one-shot caller can supply `onNativeActivity` to count tool calls, terminal status reports and permission replies for the active ACP session. Tool arguments, output, paths and option titles stay outside this observer.
+
+With `codelyHistory: true`, a Host can send one nonempty text block with `codelyHistory: 'retain'`. After the writer exits, a second process checks the saved exchange against the submitted text and streamed answer. The result’s `codelyCheckpoint` contains the session ID and a digest of the working directory and ordered history. Pass that receipt as the next run’s `codelyHistory` to verify the position before sending input. Missing, changed or forked history rejects the continuation.
 
 ### Failure and recovery
 
@@ -129,7 +132,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 #### What the model sees
 
-The remote child receives the standalone task content through ACP plus its own process's configured system prompt, tools, and fresh session. It receives no parent conversation. This provider advertises no optional start-time capabilities, so the local service rejects requests for `agentOptions`, persona, tool filtering, depth enforcement, or structured output instead of silently omitting them.
+The child uses its own system prompt, tools and conversation. By default it receives the standalone task. On verified Codely continuation it also has the retained native conversation. Parent conversation history stays in the parent.
 
 #### Token effect
 
@@ -176,7 +179,7 @@ This Dev Note is working context for maintainers: open questions and undecided d
 
 - **Process pooling** — persistent-process reuse is a possible future optimization but changes the per-run isolation model.
 - **Remote workspaces** — mapping a remote ACP agent's workspace would need its own backend capability.
-- **Continuable ACP children** — would require persisting the remote session id and a per-child continuation advertisement.
+- **Generic ACP continuation** requires a negotiated session-restore capability.
 
 </details>
 

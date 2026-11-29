@@ -1,6 +1,18 @@
-# DSH ChatGPT 集成工程进度总结（截至 2026-11-28）
+# DSH ChatGPT 集成工程进度总结（截至 2026-11-29）
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
+
+## 2026-11-29 跨任务复用 OpenAI 凭据
+
+已在独立安装的 macOS 工作台中，用同一个已登录页面创建并启动两个任务。两次请求均携带 Host 提供的同一份测试密钥，使用不同的 SDK Session；测试密钥未出现在任务规格、请求正文或业务备份中。[交接与实测](tasks/dsh-p1-taskboard-shared-openai-credential/handoff.md)。
+
+## 2026-11-29 工作台 Codely 续接
+
+在浏览器退回 Codely 交付后，操作者可以为下一次 Run 重新授权并继续原会话。SQLite 保存两次授权及相应的会话 ID 和历史摘要。已验证第二轮收到首轮问答及退回反馈，重新交付后保持待验收，重启可恢复两轮记录。[交接与实测](tasks/dsh-p1-taskboard-codely-resume/handoff.md)。
+
+## 2026-11-29 Codely 适配器续接
+
+Codely 的 ACP 适配器支持按单次请求返回历史回执。已在 macOS 验证两个独立执行进程按顺序完成同一对话，第二次模型请求包含首轮问答。未知 ID、错误目录、摘要不符或过期回执均在提交模型请求前被拒绝。工作台的授权、SQLite 回执保存与再次派发待接入。[交接与实测](tasks/dsh-p1-codely-acp-history/handoff.md)。
 
 ## 2026-11-28 工作台 Codex 续接执行
 

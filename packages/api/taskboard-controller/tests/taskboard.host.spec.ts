@@ -14,7 +14,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import TaskboardController from '../src/index.ts'
 import { runCriteria } from '../src/milestones.ts'
 import { projectScript, workflow } from '../src/member-board.ts'
-import { nativeActivity, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
+import { codelyCheckpoint, nativeActivity, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
 import type { ScopeObservation } from '../src/stop.ts'
 import type { CommandId, ProjectId, ProjectScript, TaskId, TaskRequirements, TaskRunId } from '../src/types.ts'
 import { RunInteractions } from '../src/interactions.ts'
@@ -287,6 +287,8 @@ it('accepts one payload-free native summary from the owning Run', async () => {
   await expect(executions.recordNativeActivity({ ...owner, generation: owner.generation + 1 }, counts)).rejects.toThrow('no longer owns')
   const retained = retainedNativeActivity.parse({ counts, nativeCheckpoint: { threadId: randomUUID(), turnId: randomUUID() } })
   await expect(executions.recordNativeActivity(owner, counts, retained.nativeCheckpoint)).rejects.toThrow('not authorized')
+  await expect(executions.recordNativeActivity(owner, counts, codelyCheckpoint.parse({ sessionId: 'other', digest: 'a'.repeat(64) })))
+    .rejects.toThrow('not authorized')
   await executions.recordNativeActivity(owner, counts)
   await executions.recordNativeActivity(owner, counts)
   await expect(executions.recordNativeActivity(owner, { denied: 1 })).rejects.toThrow('already recorded')
@@ -312,6 +314,28 @@ it('binds one retained Codex turn to the authorized Run and lease', async () => 
   await expect(executions.recordNativeActivity(owner, counts, { ...nativeCheckpoint, turnId: changedTurn }))
     .rejects.toThrow('already recorded')
   expect(f.service.detail(request.projectId, request.taskId)?.runs[0]?.nativeCheckpoint).toEqual(nativeCheckpoint)
+})
+
+it('requires a verified Codely receipt before delivery and binds it to one authorized Run', async () => {
+  const f = await fixture()
+  const request = await admissionFor(f, 'codely-history')
+  const { executions } = f.service
+  const run = await executions.admit({ ...request, model: 'fixture', sdkPatchDigest: 'a'.repeat(64),
+    authorization: { executor: 'codely', routeSelection: 'operator-confirmed', retainCodelyHistory: true } })
+  const owner = { ...request, generation: run.generation }
+  await executions.started(owner, 'accepted')
+  const task = await executions.inspectForTool(owner)
+  const delivery = { expectedVersion: task.version, summary: 'Ready', changes: [], knownIssues: [], unfinished: [], files: [],
+    verification: task.acceptance.map(criterion => ({ criterion, status: 'passed' as const, evidence: 'fixture' })) }
+  await expect(executions.submitDelivery(owner, commandId(), delivery)).rejects.toThrow('missing verified Codely history')
+  const position = codelyCheckpoint.parse({ sessionId: 'session', digest: 'a'.repeat(64) })
+  await expect(executions.recordNativeActivity({ ...owner, generation: owner.generation + 1 }, {}, position)).rejects.toThrow('no longer owns')
+  await executions.recordNativeActivity(owner, {}, position)
+  await executions.recordNativeActivity(owner, {}, position)
+  const other = codelyCheckpoint.parse({ ...position, digest: 'b'.repeat(64) })
+  await expect(executions.recordNativeActivity(owner, {}, other)).rejects.toThrow('already recorded')
+  await executions.submitDelivery(owner, commandId(), delivery)
+  expect(f.service.detail(request.projectId, request.taskId)?.runs[0]?.codelyCheckpoint).toEqual(position)
 })
 
 it('replays a task tool write only for the same active lease and arguments', async () => {

@@ -26,6 +26,8 @@ Expand **Native tool activity** on a current or previous Run to see counts repor
 
 For a fresh Codex run, select **Save this Codex conversation on this device** to keep its native history. Expand **Native tool activity** to see the thread and completed turn IDs. To continue, select Codex again, enable conversation saving, choose **Continue previous session**, confirm the original directory and queue the Run.
 
+For Codely, select **Save this Codely conversation on this device** when starting the Run. **Native tool activity** shows the native session ID and verified history digest. After returning a delivery, select Codely and check the box again to enable **Continue previous session**. The next delivery returns to **In review** for a new decision.
+
 Select **Milestone plan · v1** and enter one stage goal per line. Confirm the stage shown in **Start run**. **Accept stage** opens the next stage for a separate start. Returning a stage allows another attempt at its goal. Select **Accept delivery** on the final stage to complete the task.
 
 **Download task specification** saves the selected Run’s requirements, file contents, execution folder, baseline commit and recorded authorization as JSON.

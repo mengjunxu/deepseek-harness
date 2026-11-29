@@ -5,6 +5,7 @@
     - id: taskboard-native-executor
       name: ./lib/types/sdk-native.js
       config:
+        codelyHistory: !!js process.env.DSH_TASKBOARD_CODELY_HISTORY
         resumeNativeThread: !!js process.env.DSH_TASKBOARD_RESUME_THREAD
         persistNativeThread: !!js process.env.DSH_TASKBOARD_PERSIST_NATIVE_THREAD === '1'
         executor: !!js process.env.DSH_TASKBOARD_NATIVE_EXECUTOR

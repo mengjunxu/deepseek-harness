@@ -9,6 +9,7 @@ export type TaskRuntimeOptions = Pick<DeepSeekHarnessOptions, 'patches' | 'initi
   dshHome: string
   provider: string
   model: string
+  codelyHistory?: 'retain' | NonNullable<TaskRunSummary['codelyCheckpoint']>
   resumeNativeThread?: TaskRunSummary['nativeCheckpoint']
   persistNativeThread?: true
   nativeExecutor?: NativeTaskExecutor
@@ -25,7 +26,8 @@ export function createTaskRuntime(options: TaskRuntimeOptions): DeepSeekHarness 
   const native = options.nativeExecutor ? [fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-api-taskboard-controller/sdk-native.patch.yml'))] : []
   return new DeepSeekHarness({
     profile: 'sdk', processCwd: options.cwd, cwd: options.cwd, dshHome: options.dshHome, provider: options.provider, model: options.model,
-    env: { ...options.env, DSH_TASKBOARD_RESUME_THREAD: options.resumeNativeThread ? JSON.stringify(options.resumeNativeThread) : '',
+    env: { ...options.env, DSH_TASKBOARD_CODELY_HISTORY: options.codelyHistory ? JSON.stringify(options.codelyHistory) : '',
+      DSH_TASKBOARD_RESUME_THREAD: options.resumeNativeThread ? JSON.stringify(options.resumeNativeThread) : '',
       DSH_TASKBOARD_PERSIST_NATIVE_THREAD: options.persistNativeThread ? '1' : '', DSH_TASKBOARD_NATIVE_EXECUTOR: options.nativeExecutor ?? '' }, patches: [...options.patches ?? [], policy, ...native], approvalRequests: true, userQuestions: true,
     ...options.processScope === undefined ? {} : { processScope: options.processScope },
     ...options.initializeTimeoutMs === undefined ? {} : { initializeTimeoutMs: options.initializeTimeoutMs },

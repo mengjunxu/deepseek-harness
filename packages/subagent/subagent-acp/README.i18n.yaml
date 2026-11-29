@@ -18,14 +18,14 @@
   en: 5dd8b08437fae88e
   zh: af0c63328fcb5899
 /deepseek-ai-dsh-subagent-acp/use-this-package/when-to-choose-it:
-  en: 56946ab7637bb8f9
-  zh: c54c4da98092dd9c
+  en: aa92e548f52f079e
+  zh: 54920fa67d0271df
 /deepseek-ai-dsh-subagent-acp/use-this-package/configuration:
-  en: 6f5fdf9a955841ce
-  zh: 7193a3c07fc54199
+  en: 899f28abed43b654
+  zh: 9a542663989070f8
 /deepseek-ai-dsh-subagent-acp/use-this-package/what-you-get:
-  en: e43929b78bf7e5f9
-  zh: 8599145616936106
+  en: 09e94ff5a55a0366
+  zh: eb6745ac62d48f27
 /deepseek-ai-dsh-subagent-acp/use-this-package/failure-and-recovery:
   en: 312094fb2d293247
   zh: c9b48a6127532308
@@ -57,8 +57,8 @@
   en: 05e6180f1498fdf9
   zh: 2b05d2b97bfa67da
 /deepseek-ai-dsh-subagent-acp/model-experience/child-agent-request/what-the-model-sees:
-  en: f7f619ca78d74c6f
-  zh: f642dc7b4ff69a10
+  en: 1048664fd3da5815
+  zh: 14f66a58ab626808
 /deepseek-ai-dsh-subagent-acp/model-experience/child-agent-request/token-effect:
   en: c0b78d334d5d0a9c
   zh: d54bf504933e132d
@@ -81,5 +81,5 @@
   en: 53a0e7fb49fe6e23
   zh: 51096d4eb51fb4ba
 /deepseek-ai-dsh-subagent-acp/known-limitations-and-deferred-work/dev-note:
-  en: 5f1add5d61924059
-  zh: ab32b1c9d3433681
+  en: 7ab45285776e6d77
+  zh: 701843db116b5339

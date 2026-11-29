@@ -648,6 +648,7 @@ export class SubagentRuntime extends TypertRemoteService {
       { when: request.outputSchema !== undefined, cap: 'outputSchema' },
       { when: request.maxDepth !== undefined, cap: 'depthLimit' },
       { when: request.toolFilter !== undefined, cap: 'toolFilter' },
+      { when: request.codelyHistory !== undefined, cap: 'codelyHistory' },
       { when: request.resumeNativeThread !== undefined, cap: 'resumeNativeThread' },
       { when: request.persistNativeThread === true, cap: 'persistNativeThread' },
       { when: request.persona !== undefined, cap: 'persona' },

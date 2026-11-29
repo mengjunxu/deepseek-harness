@@ -825,7 +825,11 @@ async function restoreTaskboardSession(scenario: CorpusScenario): Promise<void> 
     const restored = records(await readFile(log, 'utf8'))
     if (scenario.name === 'taskboard-native-executor') {
       expect(restored.slice(1)).toEqual([...saved, { type: 'session/end-seed', data: {}, seq: saved.length, time: expect.any(Number) }])
-      expect(saved.at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'completed' } } })
+      const completed = restored.filter(event => event.type === 'turn/end')
+      expect(completed).toMatchObject([
+        { data: { turn: 1, reason: { kind: 'completed' } } },
+        { data: { turn: 2, reason: { kind: 'completed' } } },
+      ])
       return
     }
     const requests = restored.filter(record => record.type === 'taskboard/review-request')

@@ -53,7 +53,7 @@ Save this SDK patch as `/absolute/private/taskboard-openai-sdk.yml`. It uses the
         apiKeyEnv: OPENAI_API_KEY
 ```
 
-Save the following Web Host patch as `/absolute/private/taskboard-openai.yml`, replace both paths with local absolute paths and supply `OPENAI_API_KEY` to the Web Host. Start `dsh web --patch /absolute/private/taskboard-openai.yml` and confirm **openai · gpt-5.4-mini** in the Run dialog. This route requires only the OpenAI credential.
+Save the following Web Host patch as `/absolute/private/taskboard-openai.yml`, replace both paths with local absolute paths and supply `OPENAI_API_KEY` to the Web Host. Start `dsh web --patch /absolute/private/taskboard-openai.yml` and confirm **openai · gpt-5.4-mini** in the Run dialog. Tasks using this route share the Host’s OpenAI credential. An operator can start multiple tasks from one signed-in page. Each fresh Run has its own Session and confirmed input.
 
 ```yaml
 - id: taskboard-controller
@@ -80,6 +80,8 @@ Select the executor in the start dialog, or pass its name as `nativeExecutor` wi
 After a native adapter returns, the SDK saves tool and permission counts against the active Run before validating its delivery. The summary survives Host restart and backup. An interrupted SDK can exit before it saves the summary.
 
 For an explicitly confirmed Codex Run, `persistNativeThread: true` retains its conversation on the executor device. The SDK records a completed native turn under the active lease alongside its tool counts. Run history and backups carry the thread and turn IDs together with the Run admission and workspace. The backup contains only these references to native history. For continuation, explicitly confirm Codex and retention again, set `mode: resume`, and confirm the prior Run and its workspace. The adapter reads and reopens the retained thread, verifies its latest completed turn, and submits one new input.
+
+For Codely, enable `codelyHistory: true` in the ACP overlay. A Run with `nativeExecutor: codely` and `retainCodelyHistory: true` records the verified native session ID and history digest in SQLite under its active lease. To continue after a return, authorize Codely history again and select the previous Run and its original directory. The Host loads the receipt from that Run. The adapter checks the saved history before sending the feedback and verifies the new position before delivery. Restoring a backup also requires the original SDK and Codely history on that device.
 
 ### Upgrade or roll back
 

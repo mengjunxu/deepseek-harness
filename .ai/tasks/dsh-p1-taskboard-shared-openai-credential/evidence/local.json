@@ -1,0 +1,68 @@
+{
+  "checkedAt": "2026-11-29T11:56:13+08:00",
+  "platform": "macOS arm64",
+  "installedVersion": "0.1.7-rc.2",
+  "modelEndpoint": "loopback Responses fixture",
+  "tarballs": 334,
+  "tarballSetSha256": "417416ab7bc1906997c7d2570ba31bb4c9a818b3a9b70dfef73a559fbcd327ea",
+  "probeFilesSha256": {
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "3e860110934669e638bb17624f528ef48a9b73ac224750d23182c896dd401f0e",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "15f3e80e88191baf3d4af6ae17e7ea950962c0e26f652cad87a1f838fe028a73",
+    "apps/web/tests/taskboard.e2e.ts": "9790e9d93a0199c6fd1bad6ca912e66e9179999c12cd353ce0c44e85e558cf9e",
+    "packages/api/taskboard-controller/README.md": "96d5659b0296517af632d28bd3f9e613f9bdcb6121ca629641e78c781ec8316b"
+  },
+  "openai": {
+    "failedInputRetained": true,
+    "freshRetryLinked": true,
+    "modelRequests": 4,
+    "provider": "openai",
+    "model": "gpt-5.4-mini",
+    "endpoint": "/v1/responses",
+    "independentBrowserTasks": 2,
+    "independentSessions": 2,
+    "sharedCredentialVerified": true,
+    "credentialAbsentFromSpecsAndBackup": true
+  },
+  "codelyInstalled": [
+    {
+      "executor": "codely",
+      "authorizedRuns": 2,
+      "deliveries": 2,
+      "humanDecisions": [
+        "return"
+      ],
+      "restoredState": "in_review",
+      "sameNativeSession": true,
+      "advancedHistoryDigest": true,
+      "changedHistoryRejectedBeforeModel": true,
+      "pendingHumanReview": true,
+      "invalidDeliveryRejected": true,
+      "stoppedAndContinuedQueue": true,
+      "missingAdapterRejected": true,
+      "restored": true,
+      "sdkModelRequests": 0
+    },
+    {
+      "executor": "codely",
+      "fileAccess": "write",
+      "nativeActivity": {
+        "otherTool": 1,
+        "allowed": 1,
+        "completed": 1
+      },
+      "changedFiles": 1,
+      "pendingHumanReview": true
+    },
+    {
+      "executor": "codely",
+      "fileAccess": "deny",
+      "nativeActivity": {
+        "otherTool": 1,
+        "denied": 1,
+        "failed": 1
+      },
+      "changedFiles": 0,
+      "pendingHumanReview": true
+    }
+  ]
+}

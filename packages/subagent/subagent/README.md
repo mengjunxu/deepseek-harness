@@ -31,6 +31,8 @@ Supply `onNativeActivity` to observe payload-free tool and permission categories
 
 A one-shot Host caller can request thread retention from a provider that advertises `persistNativeThread`. A successful retained run includes a provider-local `nativeCheckpoint`. See the [Codex provider](../subagent-codex/README.md) for its retention and lookup rules.
 
+A provider advertising `codelyHistory` accepts a one-shot text request to retain or resume a verified Codely conversation. See the [ACP provider](../subagent-acp/README.md) for the receipt and workspace requirements.
+
 This package is the contract every delegation setup shares. You enable it by mounting the service together with one or more provider backends and the model-facing delegation tool; from then on, an agent can delegate work and the service routes each request to the named provider.
 
 ### Enabling delegation

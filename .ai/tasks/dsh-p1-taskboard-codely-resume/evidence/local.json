@@ -1,0 +1,26 @@
+{
+  "platform": "macOS",
+  "browser": "Chromium (Playwright)",
+  "nativeCli": "Codely 1.0.0-nightly.53",
+  "modelEndpoint": "loopback Chat Completions fixture",
+  "storage": "isolated Taskboard SQLite",
+  "workingTreeDigest": "768567693f31b3b6300426d90da6d2029f41786ca2291f6b8bc8e553b688e2b2",
+  "result": {
+    "executor": "codely",
+    "authorizedRuns": 2,
+    "deliveries": 2,
+    "humanDecisions": [
+      "return"
+    ],
+    "restoredState": "in_review",
+    "sameNativeSession": true,
+    "advancedHistoryDigest": true,
+    "changedHistoryRejectedBeforeModel": true,
+    "pendingHumanReview": true,
+    "invalidDeliveryRejected": true,
+    "stoppedAndContinuedQueue": true,
+    "missingAdapterRejected": true,
+    "restored": true,
+    "sdkModelRequests": 0
+  }
+}

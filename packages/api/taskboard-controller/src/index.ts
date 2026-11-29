@@ -379,6 +379,7 @@ export default class TaskboardController extends TypertRemoteService {
             throw new Error('queued Run SDK patch contents changed')
           }
           const { projectId, taskId, mode, previousRun } = run.admission
+          let resumeCodelyHistory: TaskRunSummary['codelyCheckpoint']
           let resumeNativeThread: TaskRunSummary['nativeCheckpoint']
           if (mode === 'resume' && previousRun) {
             const prior = this.domain.table('runs').get(previousRun)
@@ -387,11 +388,16 @@ export default class TaskboardController extends TypertRemoteService {
               if (!prior.nativeCheckpoint || !prior.admission.authorization?.persistNativeThread) throw new Error('missing retained native turn')
               resumeNativeThread = prior.nativeCheckpoint
             }
+            if (executor === 'codely') {
+              if (!prior.codelyCheckpoint || !prior.admission.authorization?.retainCodelyHistory) throw new Error('missing retained Codely history')
+              resumeCodelyHistory = prior.codelyCheckpoint
+            }
             await verifyRestoredSession(prior, this.lifetime.signal)
           }
           return {
             cwd: session.workspace, dshHome: session.home, provider: config.provider, model: config.model,
             env: { ...scrubbedParentEnv(), ...config.env },
+            ...(run.admission.authorization?.retainCodelyHistory && { codelyHistory: resumeCodelyHistory ?? 'retain' as const }),
             ...(resumeNativeThread && { resumeNativeThread }),
             ...(run.admission.authorization?.persistNativeThread && { persistNativeThread: true as const }),
             ...(executor !== 'dsh-sdk' && { nativeExecutor: executor }),
@@ -515,18 +521,23 @@ export default class TaskboardController extends TypertRemoteService {
       if (expected && (expected.provider !== config.provider || expected.model !== config.model)) {
         throw new Error('SDK provider or model changed. Reopen the Run confirmation.')
       }
+      if (parsed.retainCodelyHistory && parsed.nativeExecutor !== 'codely') throw new Error('history retention requires Codely')
+      const retain = parsed.persistNativeThread || parsed.retainCodelyHistory
       if (parsed.persistNativeThread && parsed.nativeExecutor !== 'codex') throw new Error('thread retention requires Codex')
       if (parsed.nativeExecutor && !expected) throw new Error('native execution requires explicit Run confirmation')
-      if (mode === 'resume' && parsed.nativeExecutor && !parsed.persistNativeThread) throw new Error('native continuation requires explicit Codex selection and thread retention')
+      if (mode === 'resume' && parsed.nativeExecutor && !retain) throw new Error('native continuation requires explicit native selection and history retention')
       if (mode === 'resume' && (!previousRun || !confirmation)) {
         throw new Error('Session continuation requires a prior Run and its confirmed directory')
       }
       const previous = mode === 'resume' && previousRun ? this.priorRun(projectId, taskId, previousRun) : null
       const prior = previous?.admission
+      if (mode === 'resume' && parsed.retainCodelyHistory && (!previous?.codelyCheckpoint || !prior?.authorization?.retainCodelyHistory)) {
+        throw new Error('Codely continuation requires a retained previous Run and verified history')
+      }
       if (mode === 'resume' && parsed.persistNativeThread && (!previous?.nativeCheckpoint || !prior?.authorization?.persistNativeThread)) {
         throw new Error('Codex continuation requires a retained previous Run and completed native turn')
       }
-      if (prior?.authorization && prior.authorization.executor !== 'dsh-sdk' && !parsed.persistNativeThread) throw new Error('native continuation requires explicit Codex selection and thread retention')
+      if (prior?.authorization && prior.authorization.executor !== 'dsh-sdk' && !retain) throw new Error('native continuation requires explicit native selection and history retention')
       const executor = parsed.nativeExecutor ?? 'dsh-sdk'
       const compatibility = runtimeCompatibility(config)
       if (prior && (prior.configurationRef !== config.reference || prior.session.compatibility !== compatibility
@@ -546,7 +557,9 @@ export default class TaskboardController extends TypertRemoteService {
         projectId, taskId, commandId, expectedVersion, previousRun, runId, runtimeId: randomUUID(),
         ...(parsed.whenReady && { whenReady: parsed.whenReady }), mode, configurationRef: config.reference, model: config.model,
         ...(parsed.confirmedScript && { projectScript: parsed.confirmedScript }),
-        authorization: { executor, ...(parsed.persistNativeThread && { persistNativeThread: parsed.persistNativeThread }), routeSelection: expected ? 'operator-confirmed' : 'deployment-default' },
+        authorization: { executor, routeSelection: expected ? 'operator-confirmed' : 'deployment-default',
+          ...(parsed.retainCodelyHistory && { retainCodelyHistory: parsed.retainCodelyHistory }),
+          ...(parsed.persistNativeThread && { persistNativeThread: parsed.persistNativeThread }) },
         ...patchDigest !== undefined && { sdkPatchDigest: patchDigest }, materials, feedback: [],
         workspace: { directory, branch, baseline },
         session: prior?.session ?? {
@@ -936,6 +949,7 @@ export default class TaskboardController extends TypertRemoteService {
         lastEvent: run.lastEvent ?? null,
         ...(run.nativeActivity && { nativeActivity: run.nativeActivity }),
         ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
+        ...(run.codelyCheckpoint && { codelyCheckpoint: run.codelyCheckpoint }),
         interactions: run.interactions.map(({ kind, requestId, state }) => ({ kind, requestId, state })),
         ...(a.whenReady && { whenReady: a.whenReady }), mode: a.mode, materialReferences: a.materials.map(m => m.reference),
         inputAttemptedAt: run.inputAttemptedAt ?? null,

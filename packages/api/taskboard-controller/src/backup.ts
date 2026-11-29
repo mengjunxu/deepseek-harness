@@ -84,13 +84,16 @@ function validateRunHistory(task: TaskRecord, runs: ReadonlyMap<TaskRunId, Saved
     if (point && (!latest || point.runId !== latest.admission.runId || point.sessionId !== latest.admission.session.sessionId
       || point.revision !== latest.taskRevision || (point.receipt !== null && point.receipt !== latest.receipt)
       || !isDeepStrictEqual(point.lastEvent, latest.lastEvent ?? null))) throw new Error('backup has an inconsistent Run checkpoint')
-    if (current.mode === 'resume' ? !latest || (current.authorization?.executor === 'codex' && !latest.nativeCheckpoint) || !continuesSession(latest.admission, current)
+    if (current.mode === 'resume' ? !latest || (current.authorization?.executor === 'codex' && !latest.nativeCheckpoint)
+      || (current.authorization?.executor === 'codely' && !latest.codelyCheckpoint) || !continuesSession(latest.admission, current)
       : latest?.admission.session.sessionId === current.session.sessionId) throw new Error('backup has invalid Run history')
+    if (current.mode === 'resume' && run.codelyCheckpoint) verifyNativeSuccessor(latest?.codelyCheckpoint, run.codelyCheckpoint)
     if (current.mode === 'resume' && run.nativeCheckpoint) verifyNativeSuccessor(latest?.nativeCheckpoint, run.nativeCheckpoint)
     if (current.authorization) {
       const { commandId, projectId, taskId, expectedVersion, whenReady, mode, previousRun, materials } = current
       if (!current.model || !run.workspacePlan) throw new Error('backup has incomplete Run authorization')
       const request = startCommand.parse({ commandId, projectId, taskId, expectedVersion, mode, previousRun, materials, whenReady,
+        ...(current.authorization.retainCodelyHistory && { retainCodelyHistory: true }),
         ...(current.authorization.persistNativeThread && { persistNativeThread: true }),
         ...(current.authorization.executor !== 'dsh-sdk' && { nativeExecutor: current.authorization.executor }),
         confirmation: run.workspacePlan.confirmation, ...(current.projectScript && { confirmedScript: current.projectScript }), ...current.authorization.routeSelection === 'operator-confirmed'
@@ -300,6 +303,7 @@ export class TaskboardBackup {
       createdAt: run.createdAt, endedAt: run.endedAt, endReason: run.endReason,
       ...(run.nativeActivity && { nativeActivity: run.nativeActivity }),
       ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
+      ...(run.codelyCheckpoint && { codelyCheckpoint: run.codelyCheckpoint }),
       lastEvent: run.lastEvent, selectedMaterials: run.admission.materials,
     }))
     const deliveries = data.deliveries.filter(item => item.projectId === projectId)

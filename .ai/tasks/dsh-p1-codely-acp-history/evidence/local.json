@@ -1,0 +1,14 @@
+{
+  "platform": "macOS",
+  "codely": "1.0.0-nightly.53",
+  "acpSdk": "1.4.0",
+  "modelEndpoint": "loopback fixture",
+  "isolatedHome": true,
+  "completedTurns": 2,
+  "modelRequests": 2,
+  "priorExchangeInSecondInput": true,
+  "unknownIdRejected": true,
+  "wrongDigestRejected": true,
+  "wrongDirectoryRejected": true,
+  "outdatedHistoryRejected": true
+}

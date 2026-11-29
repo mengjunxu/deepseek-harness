@@ -76,6 +76,7 @@ const deploymentProbe = process.argv.includes('--deployment-config')
 const sdkPatchChange = process.argv.includes('--sdk-patch-change')
 const openaiDeployment = process.argv.includes('--openai-deployment') || sdkPatchChange
 const openaiRequests = []
+const openaiFixtureCredential = 'fixture-' + randomUUID()
 const faultMarker = join(root, 'failed-receipt')
 const scopeToolPath = join(projectRoot, 'taskboard-scope-tool.mjs')
 
@@ -1298,7 +1299,7 @@ async function verifySdkPatchChange(projectId, confirmation) {
   await writeFile(sdkFile, oldSdk.replace('/v1', '/replacement/v1'))
   const offline = await readFile(executionPatch, 'utf8')
   await writeFile(executionPatch, offline.replace('dispatch: false', 'dispatch: true'))
-  server = await boot(true, undefined, { OPENAI_API_KEY: 'taskboard-fixture-key' })
+  server = await boot(true, undefined, { OPENAI_API_KEY: openaiFixtureCredential })
   const first = await pollRun(server.rpc, projectId, start.taskId, run => run.runId === queued.runId && ['finished', 'failed'].includes(run.state))
   assert.equal(first.state, 'failed')
   assert.equal(first.inputAttemptedAt, null)
@@ -1327,7 +1328,7 @@ async function verifySdkPatchChange(projectId, confirmation) {
   for (const run of legacy.payload.runs) delete run.admission.sdkPatchDigest
   await server.stop()
   server = undefined
-  server = await boot(true, join(root, 'legacy-overlay-home'), { OPENAI_API_KEY: 'taskboard-fixture-key' })
+  server = await boot(true, join(root, 'legacy-overlay-home'), { OPENAI_API_KEY: openaiFixtureCredential })
   await server.rpc('restoreBackup', { archive: encodeBackup(legacy) })
   const restored = await server.rpc('detail', target)
   assert.deepEqual(restored.runs.map(run => [run.runId, run.state, run.receipt]),
@@ -1650,7 +1651,7 @@ const model = createServer(async (request, response) => {
       assert.doesNotMatch(body, /notes\.txt|criteria\.txt|Synchronize the details|reviewed browser work|web-taskboard-/)
     }
     openaiRequests.push({ path: request.url, model: JSON.parse(body).model,
-      fixtureCredential: request.headers.authorization === 'Bearer taskboard-fixture-key' })
+      fixtureCredential: request.headers.authorization === 'Bearer ' + openaiFixtureCredential })
     if (!sdkPatchChange && requestIndex === 1) {
       response.writeHead(401, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ error: { message: 'Fixture credential rejected', type: 'invalid_request_error' } }))
@@ -1989,7 +1990,7 @@ try {
   } else {
     await writeExecutionPatch(undefined, sdkPatches)
   }
-  const deploymentEnvironment = openaiDeployment ? { OPENAI_API_KEY: 'taskboard-fixture-key' }
+  const deploymentEnvironment = openaiDeployment ? { OPENAI_API_KEY: openaiFixtureCredential }
     : deploymentProbe ? { DEEPSEEK_API_KEY: 'deployment-fixture' } : {}
   server = await boot(!previousCli, undefined, deploymentEnvironment, previousCli ?? cli)
   if (previousCli) {
@@ -2122,7 +2123,7 @@ try {
     console.log(JSON.stringify({ executor: nativeExecutor, fileAccess: nativeFileAccess, nativeActivity: run.nativeActivity, changedFiles: delivery.code.files.length, pendingHumanReview: true }))
   } else if (nativeExecutor) {
     const originalOverlay = await readFile(native.overlay)
-    const { queueNativeRun, continueCodexRun } = await import('./taskboard-browser.mjs')
+    const { queueNativeRun, returnAndContinueNativeRun, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
     await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), nativeExecutor === 'codex' ? 'Codex' : 'Codely')
     const [project] = await server.rpc('listProjects', {})
     const projectId = project.id
@@ -2151,11 +2152,15 @@ try {
       await cp(join(root, 'sessions', detail.runs[0].sessionId), join(root, 'sdk-before-continuation'), { recursive: true })
       const events = (await readFile(join(sessions, rollouts[0]), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
       assert.ok(events.some(event => event.type === 'event_msg' && event.payload.type === 'task_complete' && event.payload.turn_id === turnId))
-      await server.stop()
-      server = await boot(true)
-      const reopened = await server.rpc('detail', ids)
-      assert.deepEqual(reopened.runs[0], detail.runs[0])
+    } else {
+      assert.equal(detail.runs[0].authorization.retainCodelyHistory, true)
+      assert.ok(detail.runs[0].codelyCheckpoint.sessionId)
+      assert.match(detail.runs[0].codelyCheckpoint.digest, /^[0-9a-f]{64}$/)
     }
+    await server.stop()
+    server = await boot(true)
+    const reopened = await server.rpc('detail', ids)
+    assert.deepEqual(reopened.runs[0], detail.runs[0])
     const confirmation = await server.rpc('inspectProject', { projectId })
     const next = await createStartRequest(server.rpc, projectId, confirmation, 'Malformed native report')
     const { provider, model: modelName } = await server.rpc('executionRoute', { projectId })
@@ -2207,6 +2212,8 @@ try {
     await server.stop()
     server = await boot(true, join(root, 'native-restored'))
     const tampered = JSON.parse(archive)
+    delete tampered.payload.runs[0].codelyCheckpoint
+    delete tampered.payload.runs[0].admission.authorization.retainCodelyHistory
     delete tampered.payload.runs[0].nativeCheckpoint
     delete tampered.payload.runs[0].admission.authorization.persistNativeThread
     tampered.payload.runs[0].admission.authorization.executor = executor === 'codex' ? 'codely' : 'codex'
@@ -2215,6 +2222,7 @@ try {
     const restored = await server.rpc('detail', ids)
     assert.equal(restored.task.status, 'in_review')
     assert.deepEqual(restored.runs[0].authorization, detail.runs[0].authorization)
+    assert.deepEqual(restored.runs[0].codelyCheckpoint, detail.runs[0].codelyCheckpoint)
     assert.deepEqual(restored.runs[0].nativeCheckpoint, detail.runs[0].nativeCheckpoint)
     const continuation = { ...ids, previousRun: restored.runs[0].runId, expectedVersion: restored.task.version,
       mode: 'resume', confirmation, confirmedRoute: restored.runs[0].route, materials: [] }
@@ -2224,27 +2232,57 @@ try {
     assert.deepEqual(await server.rpc('detail', ids), restored)
     assert.equal(modelRequests.length, 0)
     native.confirmRequests()
-    if (executor === 'codex') {
-      await writeFile(native.overlay, originalOverlay)
+    await writeFile(native.overlay, originalOverlay)
+    const feedback = 'Recheck the retained conversation before delivering.'
+    await returnAndContinueNativeRun(server.url, server.cookie, executor === 'codex' ? 'Codex' : 'Codely', feedback)
+    const resumed = await pollRun(server.rpc, projectId, task.id, row => row.runId !== restored.runs[0].runId && settled(row))
+    assert.equal(resumed.state, 'finished', JSON.stringify(resumed))
+    assert.equal(resumed.mode, 'resume')
+    assert.equal(resumed.sessionId, restored.runs[0].sessionId)
+    native.confirmContinuation(feedback)
+    const transcriptAfterResume = await nativeSession(root, resumed.sessionId)
+    assert.deepEqual(transcriptAfterResume, recorded)
+    const continued = await server.rpc('detail', ids)
+    assert.equal(continued.task.status, 'in_review')
+    assert.equal(continued.deliveries.length, 2)
+    assert.deepEqual(continued.reviews.map(row => [row.verdict, row.feedback]), [['return', feedback]])
+    if (executor === 'codely') {
+      assert.equal(resumed.authorization.retainCodelyHistory, true)
+      assert.notEqual(resumed.authorization.commandId, restored.runs[0].authorization.commandId)
+      assert.equal(resumed.codelyCheckpoint.sessionId, restored.runs[0].codelyCheckpoint.sessionId)
+      assert.notEqual(resumed.codelyCheckpoint.digest, restored.runs[0].codelyCheckpoint.digest)
+      await server.stop()
+      server = await boot(true, join(root, 'native-restored'))
+      assert.deepEqual(await server.rpc('detail', ids), continued)
+      await inspectCodelyResubmission(server.url, server.cookie)
+      const saved = JSON.parse(await server.rpc('exportBackup', {}))
+      const copy = saved.payload.runs.find(row => row.admission.runId === resumed.runId)
+      await server.stop()
+      server = await boot(true, join(root, 'codely-history-negative'))
+      copy.codelyCheckpoint = restored.runs[0].codelyCheckpoint
+      await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(saved) }), /advanced history in its original session/)
+      copy.codelyCheckpoint = { ...resumed.codelyCheckpoint, digest: '0'.repeat(64) }
+      await server.rpc('restoreBackup', { archive: encodeBackup(saved) })
+      const delivery = continued.deliveries.at(-1)
+      const returned = await server.rpc('reviewDelivery', { request: { ...ids, commandId: randomUUID(), expectedVersion: continued.task.version,
+        deliveryId: delivery.id, deliveryVersion: delivery.version, revision: delivery.revision, snapshot: delivery.snapshot,
+        verdict: 'return', waivers: [], feedback: 'Check the saved history.' } })
+      const attempt = await server.rpc('startRun', { request: { ...continuation, previousRun: resumed.runId, commandId: randomUUID(),
+        expectedVersion: returned.version, nativeExecutor: 'codely', retainCodelyHistory: true } })
+      const rejected = await pollRun(server.rpc, projectId, task.id, row => row.runId === attempt.runId && settled(row))
+      assert.equal(rejected.state, 'failed')
+      assert.equal(rejected.codelyCheckpoint, undefined)
+      assert.equal((await server.rpc('detail', ids)).deliveries.length, 2)
+      native.confirmContinuation(feedback)
+    } else {
       const returnDelivery = async (detail, feedback) => {
         const delivery = detail.deliveries.at(-1)
         return server.rpc('reviewDelivery', { request: { ...ids, commandId: randomUUID(), expectedVersion: detail.task.version,
           deliveryId: delivery.id, deliveryVersion: delivery.version, revision: delivery.revision,
           snapshot: delivery.snapshot, verdict: 'return', waivers: [], feedback } })
       }
-      const feedback = 'Recheck the retained conversation before delivering.'
-      await returnDelivery(restored, feedback)
-      await continueCodexRun(server.url, server.cookie)
-      const resumed = await pollRun(server.rpc, projectId, task.id, row => row.runId !== restored.runs[0].runId && settled(row))
-      assert.equal(resumed.state, 'finished', JSON.stringify(resumed))
-      assert.equal(resumed.mode, 'resume')
       assert.equal(resumed.nativeCheckpoint.threadId, restored.runs[0].nativeCheckpoint.threadId)
       assert.notEqual(resumed.nativeCheckpoint.turnId, restored.runs[0].nativeCheckpoint.turnId)
-      native.confirmContinuation(feedback)
-      const transcriptAfterResume = await nativeSession(root, resumed.sessionId)
-      assert.deepEqual(transcriptAfterResume, recorded)
-      const continued = await server.rpc('detail', ids)
-      assert.equal(continued.task.status, 'in_review')
       const returned = await returnDelivery(continued, 'Check again.')
       const ready = await server.rpc('exportBackup', {})
       const sessions = join(root, 'codex', 'sessions')
@@ -2281,7 +2319,10 @@ try {
         native.confirmContinuation(feedback)
       }
     }
-    console.log(JSON.stringify({ executor, pendingHumanReview: true, invalidDeliveryRejected: true, stoppedAndContinuedQueue: true, missingAdapterRejected: true, restored: true, sdkModelRequests: 0 }))
+    console.log(JSON.stringify({ executor, ...(executor === 'codely' && { authorizedRuns: continued.runs.length,
+      deliveries: continued.deliveries.length, humanDecisions: continued.reviews.map(row => row.verdict),
+      restoredState: continued.task.status, sameNativeSession: true, advancedHistoryDigest: true, changedHistoryRejectedBeforeModel: true }),
+      pendingHumanReview: true, invalidDeliveryRejected: true, stoppedAndContinuedQueue: true, missingAdapterRejected: true, restored: true, sdkModelRequests: 0 }))
   } else if (milestoneProbe) {
     const { verifyMilestonePlan } = await import('./taskboard-browser.mjs')
     let intermediate
@@ -2380,9 +2421,32 @@ try {
     const route = await server.rpc('executionRoute', { projectId })
     assert.deepEqual(route, { state: 'configured', provider: 'openai', model: 'gpt-5.4-mini' })
     const result = await verifyFailedRetry(server.rpc, projectId, inspected)
+    const titles = ['Check the invoice totals', 'Summarize the refund reasons']
+    const { queueOpenaiTasks } = await import('./taskboard-browser.mjs')
+    await queueOpenaiTasks(server.url, server.cookie, titles)
+    const tasks = await server.rpc('listTasks', { projectId, includeArchived: false })
+    const sessions = new Set()
+    for (const [index, title] of titles.entries()) {
+      const task = tasks.find(row => row.title === title)
+      assert.ok(task)
+      const run = await pollRun(server.rpc, projectId, task.id, row => row.state === 'finished')
+      assert.equal(run.previousRun, null)
+      assert.equal(run.authorization.routeSelection, 'operator-confirmed')
+      sessions.add(run.sessionId)
+      const spec = await server.rpc('runTaskSpec', { projectId, taskId: task.id, runId: run.runId })
+      assert.ok(!JSON.stringify(spec).includes(openaiFixtureCredential), 'TaskSpec contains the deployment credential')
+      const body = modelRequests[result.modelRequests + index]
+      assert.ok(body.includes(title) && titles.every(other => other === title || !body.includes(other)), 'unexpected Task context')
+      assert.ok(!body.includes(openaiFixtureCredential), 'credential present in model input')
+    }
+    assert.equal(sessions.size, titles.length)
+    const archive = await server.rpc('exportBackup', {})
+    assert.ok(!archive.includes(openaiFixtureCredential), 'backup contains the deployment credential')
     for (const observed of openaiRequests) assert.deepEqual(observed, { path: '/v1/responses', model: route.model, fixtureCredential: true })
-    assert.equal(openaiRequests.length, 2)
-    console.log(JSON.stringify({ ...result, provider: route.provider, model: route.model, endpoint: '/v1/responses' }))
+    assert.equal(openaiRequests.length, result.modelRequests + titles.length)
+    console.log(JSON.stringify({ ...result, modelRequests: openaiRequests.length, provider: route.provider, model: route.model,
+      endpoint: '/v1/responses', independentBrowserTasks: titles.length, independentSessions: sessions.size,
+      sharedCredentialVerified: true, credentialAbsentFromSpecsAndBackup: true }))
   } else if (deploymentProbe) {
     console.log(JSON.stringify(await verifyDeployment(projectId)))
   } else if (macosScope) {

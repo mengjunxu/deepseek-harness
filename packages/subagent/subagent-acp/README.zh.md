@@ -31,7 +31,7 @@ kind: "package-reference"
 
 ### 何时选择
 
-当子 agent 必须在独立进程中运行、拥有自己的运行时、模型和工具时选择此后端——例如来自其他项目的 ACP agent——或者你希望委派完全无法触及父 harness 时。当子 agent 必须共享父级组合或遵守父级强制执行的能力约束时，请选择进程内后端：本提供方不声明任何可选启动时能力，因此 seam 会拒绝要求 `agentOptions`、结构化输出、深度上限、工具过滤或 persona 的请求，而不是静默省略。
+当子 agent 必须在独立进程中运行、拥有自己的运行时、模型和工具时选择此后端——例如来自其他项目的 ACP agent——或者你希望委派完全无法触及父 harness 时。当子 agent 必须共享父级组合或遵守父级强制执行的能力约束时，请选择进程内后端：本地服务会拒绝要求 `agentOptions`、结构化输出、深度上限、工具过滤或 persona 的请求。
 
 ### 配置
 
@@ -41,6 +41,7 @@ kind: "package-reference"
 | `command` | 必填 | 每次运行时 spawn 的可执行文件（子 ACP agent） |
 | `args` | `[]` | 命令参数 |
 | `cwd` | 父会话 cwd | 子进程及其 ACP 会话的工作目录覆盖值 |
+| `codelyHistory` | `false` | 启用 Codely ACP 扩展的历史回执 |
 | `permission` | `reject` | 自动应答权限请求：拒绝，或选择第一个 `allow_once` 或 `allow_always` 选项（`allow`） |
 | `env` | `{}` | 叠加在已清理凭据的父环境之上的显式子环境 |
 | `disposeEofGraceMs` | `6000` | stdin EOF 之后、平台终止之前的宽限 |
@@ -68,6 +69,8 @@ DeepSeek Harness 子进程使用产品启动器和一个显式的绝对路径 `D
 成功的运行会把子 agent 最终的流式 assistant 文本作为结果输出返回。子 agent 的会话、模型与工具来自子进程自身——父级只提供任务与工作目录。停止原因把 `end_turn` 映射为 `completed`、`max_tokens` 映射为 `max-tokens`、`refusal` 映射为 `refusal`、`cancelled` 映射为 `aborted`，其余值映射为 `error`。已发布运行失败时，部分 assistant 文本保留在 `output`，安全的结构化详情则单独放在 `diagnostic`。
 
 单次调用方可通过 `onNativeActivity` 统计当前 ACP 会话的工具调用、终态报告和权限答复。该回调仅接收固定类别，不包含工具参数、输出、路径或选项标题。
+
+配置 `codelyHistory: true` 后，宿主可提交一个非空文本块并指定 `codelyHistory: 'retain'`。写入进程退出后，独立进程将保存的问答与实际输入及流式答复核对。结果的 `codelyCheckpoint` 包含会话 ID，以及工作目录和有序历史的摘要。下次运行将该回执作为 `codelyHistory` 传入，适配器在发送输入前核对位置。历史缺失、变化或出现分叉时，续接会被拒绝。
 
 ### 失败与恢复
 
@@ -129,7 +132,7 @@ spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 ma
 
 #### 模型看到什么
 
-远程子 agent 通过 ACP 接收独立任务内容，并使用其自身进程配置的系统提示词、工具和全新会话。它不接收父级对话。本提供方不声明可选启动时能力，因此本地服务会拒绝要求 `agentOptions`、persona、工具过滤、深度强制或结构化输出的请求，而不是静默省略。
+子 agent 使用自己的系统提示词、工具和对话。默认只接收独立任务；通过核验续接 Codely 时，还可使用原生会话历史。父级对话历史保留在父级。
 
 #### Token 影响
 
@@ -176,7 +179,7 @@ spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 ma
 
 - **进程池**——持久进程复用是可能的未来优化，但会改变每次运行的隔离模型。
 - **远程工作区**——映射远程 ACP agent 的工作区需要独立的后端能力。
-- **可继续执行的 ACP 子 agent**——需要持久化远程会话 id，并为每个子 agent 声明继续执行能力。
+- **通用 ACP 续接**需要与子进程协商会话恢复能力。
 
 </details>
 

@@ -5,6 +5,7 @@
  * @module @deepseek-ai/dsh-subagent-acp/run
  */
 
+import { CodelyHistory } from './codely-history.ts'
 import { randomUUID } from 'node:crypto'
 import { Readable as NodeReadable, Writable as NodeWritable } from 'node:stream'
 import {
@@ -12,6 +13,7 @@ import {
   methods,
   ndJsonStream,
   PROTOCOL_VERSION,
+  type ClientConnection,
   type ContentBlock as AcpContentBlock,
   type StopReason,
   type ToolKind,
@@ -85,7 +87,7 @@ export const DEFAULT_DISPOSE_EOF_GRACE_MS = 6_000
 /** Default POSIX grace between SIGTERM and SIGKILL on dispose (the `disposeGraceMs` config). */
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
 
-type AcpFailureStage = 'initialize' | 'new-session' | 'prompt' | 'process' | 'teardown'
+type AcpFailureStage = 'initialize' | 'new-session' | 'prompt' | 'process' | 'history' | 'teardown'
 
 type AcpFailureCategory =
   | 'protocol'
@@ -322,6 +324,25 @@ function terminalFailure(
   }
 }
 
+function spawnChild(spec: AcpRunSpec): SubprocessHandle {
+  return spec.spawn({
+    argv: [spec.command, ...spec.args], cwd: spec.cwd, env: spec.env,
+    stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' }, graceMs: spec.disposeGraceMs,
+  })
+}
+
+function protocolStream(child: SubprocessHandle) {
+  if (!child.stdin || !child.stdout) throw new Error('subagent-acp: subprocess implementation dropped a piped protocol stream')
+  return ndJsonStream(
+    NodeWritable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+    NodeReadable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+  )
+}
+
+function initialize(agent: ClientConnection['agent']) {
+  return agent.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+}
+
 /**
  * Start and publish one ACP child after initialization and session creation.
  * Child failures resolve through the run result. Startup rejects with fixed
@@ -336,32 +357,21 @@ function terminalFailure(
  */
 export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpec): Promise<SubagentRun> {
   if (request.signal.aborted) throw new Error('subagent request was aborted before the ACP child started')
+  if (request.codelyHistory && (request.prompt.length !== 1 || request.prompt[0]?.type !== 'text' || !request.prompt[0].text.trim())) {
+    throw new Error('Codely history verification requires one nonempty text prompt')
+  }
   // ACP session ids are unique only within the child server. The lifecycle id
   // is minted in the parent namespace so fresh processes cannot collide with
   // each other or with a local agent that happens to use the same session id.
   const id = brandString<SessionId>(randomUUID())
 
-  // Keep diagnostics on parent stderr ('inherit'); only ACP output contributes
-  // to the result. The seam's scrub drops ambient credentials and DSH_* names
-  // while spec.env (the child's own key, its deployment facts) merges after it.
   let child: SubprocessHandle
   try {
-    child = spec.spawn({
-      argv: [spec.command, ...spec.args],
-      cwd: spec.cwd,
-      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
-      graceMs: spec.disposeGraceMs,
-      env: spec.env,
-    })
+    child = spawnChild(spec)
   } catch (error: unknown) {
     reportFailure(spec, error)
     throw new AcpRunFailure({ stage: 'process', category: 'process-start' }, error)
   }
-  /* v8 ignore start -- 'pipe' dispositions expose both streams by the seam contract; defensive. */
-  if (child.stdin === undefined || child.stdout === undefined) {
-    throw new Error('subagent-acp: subprocess implementation dropped a piped protocol stream')
-  }
-  /* v8 ignore stop */
   let processOutcome: SubprocessOutcome | undefined
   let processFailure: Error | undefined
   const processDone = child.done.then(
@@ -461,10 +471,9 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
       return Promise.resolve({ outcome: { outcome: 'cancelled' } })
     })
 
-  const connection = clientApp.connect(ndJsonStream(
-    NodeWritable.toWeb(child.stdin) as WritableStream<Uint8Array>,
-    NodeReadable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
-  ))
+  const history = request.codelyHistory && new CodelyHistory(spec.cwd)
+  const stream = protocolStream(child)
+  const connection = clientApp.connect(history ? history.observe(stream) : stream)
   const agent = connection.agent
 
   let startupStage: Extract<AcpFailureStage, 'initialize' | 'new-session'> = 'initialize'
@@ -492,16 +501,14 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   try {
     await Promise.race([
       (async (): Promise<void> => {
-        await agent.request(methods.agent.initialize, {
-          protocolVersion: PROTOCOL_VERSION,
-          // Advertise NO optional client capabilities (no fs, no terminal): the
-          // child self-serves in its own process.
-          clientCapabilities: {},
-        })
+        await initialize(agent)
         startupStage = 'new-session'
-        const session = await agent.request(methods.agent.session.new, { cwd: spec.cwd, mcpServers: [] })
+        const prior = request.codelyHistory
+        const session = history && prior && prior !== 'retain'
+          ? await history.reopen(agent, prior.sessionId, prior.digest)
+          : await agent.request(methods.agent.session.new, { cwd: spec.cwd, mcpServers: [] })
         const returnedSessionId: unknown = Reflect.get(session, 'sessionId')
-        if (typeof returnedSessionId !== 'string') {
+        if (typeof returnedSessionId !== 'string' || (history && !returnedSessionId.trim())) {
           throw new AcpRunFailure(
             { stage: 'new-session', category: 'protocol' },
             new Error('ACP child published without a session id'),
@@ -567,6 +574,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   if (sessionId === undefined) throw new Error('unreachable: ACP startup fulfilled without a session id')
   const remoteSessionId = sessionId
 
+  let disposeVerifier: (() => Promise<void>) | undefined
   let diagnostic: string | undefined
   const result: Promise<SubagentResult> = settleRunResult({
     attempt: async (): Promise<SubagentResult> => {
@@ -580,13 +588,36 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         ])
         const stopReason = acpStopReason(promptResult.stopReason)
         diagnostic = terminalFailure(promptResult.stopReason, latestPermission)
+        const output = collectOutput()
+        if (history && stopReason === 'completed') {
+          diagnostic = diagnosticText({ stage: 'history', category: 'unknown' }, latestPermission)
+          // Reopening a resumed conversation in its live owner can fork it. Release
+          // the writer before a fresh ACP process verifies the durable exchange.
+          await disposeProcess()
+          if (flags.cancelled) throw new Error('subagent cancelled before history verification')
+          const verifier = spawnChild(spec)
+          let closing: Promise<void> | undefined
+          disposeVerifier = () => (closing ??= disposeAcpChild(verifier, spec.disposeEofGraceMs))
+          try {
+            const verify = createAcpClientApp({ name: 'deepseek-harness-subagent-acp' })
+              .connect(history.observe(protocolStream(verifier))).agent
+            const checkpoint = await Promise.race([
+              new Promise<never>((_resolve, reject) => { void verifier.done.catch(reject) }),
+              initialize(verify).then(() => history.completed(verify, remoteSessionId, request.prompt, output)),
+              cancelSettled.then((): never => { throw new Error('subagent cancelled during history verification') }),
+            ])
+            return { output, stopReason, codelyCheckpoint: checkpoint }
+          } finally {
+            await disposeVerifier()
+          }
+        }
         return {
-          output: collectOutput(),
+          output,
           ...(diagnostic === undefined ? {} : { diagnostic }),
           stopReason,
         }
       } catch (error: unknown) {
-        if (!flags.cancelled) {
+        if (!flags.cancelled && diagnostic === undefined) {
           const outcome = await observeProcessOutcome(request.signal)
           const facts = outcome === undefined
             ? { stage: 'prompt', category: 'transport' } as const
@@ -615,6 +646,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         // ACP normally quiesces from stdin EOF, including the final flush, so
         // this backend uses a wider EOF grace before process termination.
         await disposeProcess()
+        await disposeVerifier?.()
       } catch (error: unknown) {
         reportFailure(spec, error)
         throw new AcpRunFailure({

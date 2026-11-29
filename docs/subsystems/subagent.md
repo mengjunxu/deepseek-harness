@@ -31,6 +31,7 @@ interface SubagentCapabilities {
   readonly outputSchema: boolean
   readonly depthLimit: boolean
   readonly toolFilter: boolean
+  readonly codelyHistory?: boolean
   readonly resumeNativeThread?: boolean
   readonly persistNativeThread?: boolean
   readonly persona: boolean
@@ -57,6 +58,8 @@ type NativeActivityKind = 'command' | 'fileChange' | 'read' | 'otherTool' | 'com
 interface SubagentStartRequest {
   /** Synchronous observer for tool reports and permission replies associated with this native run. */
   readonly onNativeActivity?: (kind: NativeActivityKind) => void
+  /** Record a Codely history receipt, or verify the supplied position before submitting another prompt. */
+  readonly codelyHistory?: 'retain' | NonNullable<SubagentResult['codelyCheckpoint']>
   /** Ask the native provider to retain this fresh thread in its own history. */
   readonly persistNativeThread?: true
   /** Resume this retained native position only if the workspace and latest completed turn match. */
@@ -328,6 +331,11 @@ interface SubagentResult {
    * to 4096 UTF-8 bytes. Consumers present it separately from {@link output}.
    */
   readonly diagnostic?: string
+  /** Verified Codely ACP history in its originating working directory. */
+  readonly codelyCheckpoint?: {
+    readonly sessionId: Branded<'CodelySessionId'>
+    readonly digest: Branded<'CodelyHistoryDigest'>
+  }
   /** Provider-local position of a completed turn in an explicitly retained thread. */
   readonly nativeCheckpoint?: {
     readonly threadId: Branded<'NativeThreadId'>

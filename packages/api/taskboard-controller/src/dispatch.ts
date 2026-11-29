@@ -3,7 +3,7 @@ import { observeSavedMacosProcessScope, type DeepSeekHarness, type NotificationS
 import { createHash } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { z } from 'zod'
-import { retainedNativeActivity, nativeActivity, runSessionEvent, scriptOutcome, type RuntimeBinding, type TaskRun, type TurnOutcome } from './execution-domain.ts'
+import { nativeActivityReport, runSessionEvent, scriptOutcome, type RuntimeBinding, type TaskRun, type TurnOutcome } from './execution-domain.ts'
 import type { TaskExecutions } from './execution.ts'
 import { createTaskRuntime, type TaskRuntimeOptions } from './runtime.ts'
 import type { RunStops } from './stop.ts'
@@ -306,9 +306,8 @@ export class RunDispatch {
       return this.options.executions.inspectForTool(owner)
     }
     if (request.tool === 'taskboard/native-activity') {
-      const retained = retainedNativeActivity.safeParse(request.args)
-      if (retained.success) await this.options.executions.recordNativeActivity(owner, retained.data.counts, retained.data.nativeCheckpoint)
-      else await this.options.executions.recordNativeActivity(owner, nativeActivity.parse(request.args))
+      const { counts, checkpoint } = nativeActivityReport.parse(request.args)
+      await this.options.executions.recordNativeActivity(owner, counts, checkpoint)
       return {}
     }
     const id = toolCommandId(owner, request.callId)

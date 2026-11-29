@@ -126,6 +126,21 @@ async function addTask(page, board, title, description, riskLevel, workflow) {
   return detail
 }
 
+/** Queue independent Tasks in the same signed-in Web page using the deployment's OpenAI route. */
+export function queueOpenaiTasks(url, cookie, titles) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: 'SDK review', exact: true }).click()
+    for (const title of titles) {
+      const detail = await addTask(page, board, title, 'Use the configured OpenAI deployment')
+      await detail.getByRole('button', { name: 'Start run' }).click()
+      const start = page.getByRole('dialog', { name: 'Start run', exact: true })
+      await start.getByText(/gpt-5\.4-mini/).waitFor()
+      await start.getByRole('button', { name: 'Queue run' }).click()
+      await start.waitFor({ state: 'detached' })
+    }
+  })
+}
+
 /** Select a native adapter in the Run dialog, leaving the submitted delivery for human review. */
 export function queueNativeRun(url, cookie, directory, executor) {
   return withTaskboard(url, cookie, async (page, board) => {
@@ -135,31 +150,51 @@ export function queueNativeRun(url, cookie, directory, executor) {
     const choice = start.getByRole('button', { name: executor, exact: true })
     await choice.click()
     assert.equal(await choice.getAttribute('aria-pressed'), 'true')
-    if (executor === 'Codex') {
-      const retention = start.getByRole('checkbox', { name: 'Save this Codex conversation on this device' })
-      assert.equal(await retention.isChecked(), false)
-      await retention.check()
-    }
+    const retention = start.getByRole('checkbox', { name: `Save this ${executor} conversation on this device` })
+    assert.equal(await retention.isChecked(), false)
+    await retention.check()
     await start.getByRole('button', { name: 'Queue run' }).click()
     await start.waitFor({ state: 'detached' })
   })
 }
 
 /** Authorize continuation of the retained native turn from the original task. */
-export function continueCodexRun(url, cookie) {
+export function returnAndContinueNativeRun(url, cookie, executor, feedback) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
+    await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
+    const detail = board.getByRole('complementary', { name: 'Native delivery task' })
+    await detail.getByRole('button', { name: /Native delivery/ }).click()
+    const review = page.getByRole('dialog', { name: 'Review delivery' })
+    await review.getByRole('textbox', { name: 'Review feedback' }).fill(feedback)
+    await review.getByRole('button', { name: 'Return for changes' }).click()
+    await review.waitFor({ state: 'detached' })
     await board.getByRole('region', { name: 'To do', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
     await board.getByRole('button', { name: 'Start run' }).click()
     const start = page.getByRole('dialog', { name: 'Start run', exact: true })
-    await start.getByRole('button', { name: 'Codex', exact: true }).click()
+    await start.getByRole('button', { name: executor, exact: true }).click()
     const resume = start.getByRole('button', { name: 'Continue previous session' })
     assert.equal(await resume.isEnabled(), false)
-    await start.getByRole('checkbox', { name: 'Save this Codex conversation on this device' }).check()
+    const retention = start.getByRole('checkbox', { name: `Save this ${executor} conversation on this device` })
+    assert.equal(await retention.isChecked(), false)
+    await retention.check()
     await resume.click()
     await start.getByRole('button', { name: 'Queue run' }).click()
     await start.waitFor({ state: 'detached' })
   })
+}
+
+/** Open the revised Codely delivery and leave the acceptance decision with the operator. */
+export function inspectCodelyResubmission(url, cookie) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
+    await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
+    const detail = board.getByRole('complementary', { name: 'Native delivery task' })
+    await detail.getByRole('button', { name: /Revised native delivery/ }).click()
+    const review = page.getByRole('dialog', { name: 'Review delivery' })
+    await review.getByRole('button', { name: 'Accept delivery' }).waitFor()
+    await review.getByRole('button', { name: 'Return for changes' }).waitFor()
+  }, false)
 }
 
 /** Inspect the native submission’s file inventory and patch without recording a decision. */

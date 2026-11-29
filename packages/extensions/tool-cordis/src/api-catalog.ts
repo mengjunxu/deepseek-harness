@@ -5233,7 +5233,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ContinuableStartSpec',
-    declaration: 'export interface ContinuableStartSpec {\n    readonly provider: string;\n    readonly label: string;\n    readonly childId?: SessionId;\n    readonly request: Omit<SubagentStartRequest, \'label\' | \'signal\' | \'outputSchema\' | \'persistNativeThread\' | \'resumeNativeThread\'>;\n    readonly signal: AbortSignal;\n}',
+    declaration: 'export interface ContinuableStartSpec {\n    readonly provider: string;\n    readonly label: string;\n    readonly childId?: SessionId;\n    readonly request: Omit<SubagentStartRequest, \'label\' | \'signal\' | \'outputSchema\' | \'persistNativeThread\' | \'resumeNativeThread\' | \'codelyHistory\'>;\n    readonly signal: AbortSignal;\n}',
   },
   {
     name: 'ContinuableSubagentDescriptorData',
@@ -7765,7 +7765,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentCapabilities',
-    declaration: 'export interface SubagentCapabilities {\n    readonly agentOptions: boolean;\n    readonly outputSchema: boolean;\n    readonly depthLimit: boolean;\n    readonly toolFilter: boolean;\n    readonly resumeNativeThread?: boolean;\n    readonly persistNativeThread?: boolean;\n    readonly persona: boolean;\n}',
+    declaration: 'export interface SubagentCapabilities {\n    readonly agentOptions: boolean;\n    readonly outputSchema: boolean;\n    readonly depthLimit: boolean;\n    readonly toolFilter: boolean;\n    readonly codelyHistory?: boolean;\n    readonly resumeNativeThread?: boolean;\n    readonly persistNativeThread?: boolean;\n    readonly persona: boolean;\n}',
   },
   {
     name: 'SubagentCatalogEntry',
@@ -7813,7 +7813,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentResult',
-    declaration: 'export interface SubagentResult {\n    readonly output: readonly ContentBlock[];\n    readonly structured?: unknown;\n    readonly diagnostic?: string;\n    readonly nativeCheckpoint?: {\n        readonly threadId: Branded<\'NativeThreadId\'>;\n        readonly turnId: Branded<\'NativeTurnId\'>;\n    };\n    readonly stopReason: SubagentStopReason;\n}',
+    declaration: 'export interface SubagentResult {\n    readonly output: readonly ContentBlock[];\n    readonly structured?: unknown;\n    readonly diagnostic?: string;\n    readonly codelyCheckpoint?: {\n        readonly sessionId: Branded<\'CodelySessionId\'>;\n        readonly digest: Branded<\'CodelyHistoryDigest\'>;\n    };\n    readonly nativeCheckpoint?: {\n        readonly threadId: Branded<\'NativeThreadId\'>;\n        readonly turnId: Branded<\'NativeTurnId\'>;\n    };\n    readonly stopReason: SubagentStopReason;\n}',
   },
   {
     name: 'SubagentRun',
@@ -7841,7 +7841,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentStartRequest',
-    declaration: 'export interface SubagentStartRequest {\n    readonly onNativeActivity?: (kind: NativeActivityKind) => void;\n    readonly persistNativeThread?: true;\n    readonly resumeNativeThread?: NonNullable<SubagentResult[\'nativeCheckpoint\']>;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n    readonly toolFilter?: ToolRestriction;\n    readonly persona?: string;\n}',
+    declaration: 'export interface SubagentStartRequest {\n    readonly onNativeActivity?: (kind: NativeActivityKind) => void;\n    readonly codelyHistory?: \'retain\' | NonNullable<SubagentResult[\'codelyCheckpoint\']>;\n    readonly persistNativeThread?: true;\n    readonly resumeNativeThread?: NonNullable<SubagentResult[\'nativeCheckpoint\']>;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n    readonly toolFilter?: ToolRestriction;\n    readonly persona?: string;\n}',
   },
   {
     name: 'SubagentStopReason',
@@ -8009,7 +8009,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskExecutions',
-    declaration: 'export class TaskExecutions {\n    constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1);\n    active(owner: RuntimeBinding): Promise<TaskRun>;\n    activeRuns(): Promise<{\n        owner: RuntimeBinding;\n        run: TaskRun;\n    }[]>;\n    bindProcessScope(owner: RuntimeBinding, evidence: RunProcessScope): Promise<void>;\n    disconnectedHost(owner: RuntimeBinding): Promise<void>;\n    inspectForTool(owner: RuntimeBinding): Promise<{\n        title: string;\n        description: string;\n        constraints?: string;\n        riskLevel?: TaskRiskLevel;\n        workflow?: TaskWorkflow;\n        milestone?: number;\n        acceptance: string[];\n        revision: number;\n        version: number;\n    }>;\n    recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun[\'nativeActivity\']>, checkpoint?: TaskRun[\'nativeCheckpoint\']): Promise<void>;\n    recordToolUpdate(owner: RuntimeBinding, request: {\n        id: CommandId;\n        expectedVersion: number;\n        action: \'commented\' | \'run-progress\' | \'run-blocked\';\n        text: string;\n    }): Promise<TaskReceipt>;\n    submitDelivery(owner: RuntimeBinding, id: CommandId, submission: DeliverySubmission): Promise<TaskReceipt>;\n    claimProjectScript(owner: RuntimeBinding, id: CommandId, sourceSnapshot: string): Promise<{\n        script: ProjectScript;\n        directory: string;\n    } | null>;\n    recordProjectScript(owner: RuntimeBinding, id: CommandId, outcome: ProjectScriptOut /* …truncated — full shape in source */',
+    declaration: 'export class TaskExecutions {\n    constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1);\n    active(owner: RuntimeBinding): Promise<TaskRun>;\n    activeRuns(): Promise<{\n        owner: RuntimeBinding;\n        run: TaskRun;\n    }[]>;\n    bindProcessScope(owner: RuntimeBinding, evidence: RunProcessScope): Promise<void>;\n    disconnectedHost(owner: RuntimeBinding): Promise<void>;\n    inspectForTool(owner: RuntimeBinding): Promise<{\n        title: string;\n        description: string;\n        constraints?: string;\n        riskLevel?: TaskRiskLevel;\n        workflow?: TaskWorkflow;\n        milestone?: number;\n        acceptance: string[];\n        revision: number;\n        version: number;\n    }>;\n    recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun[\'nativeActivity\']>, checkpoint?: TaskRun[\'nativeCheckpoint\'] | TaskRun[\'codelyCheckpoint\']): Promise<void>;\n    recordToolUpdate(owner: RuntimeBinding, request: {\n        id: CommandId;\n        expectedVersion: number;\n        action: \'commented\' | \'run-progress\' | \'run-blocked\';\n        text: string;\n    }): Promise<TaskReceipt>;\n    submitDelivery(owner: RuntimeBinding, id: CommandId, submission: DeliverySubmission): Promise<TaskReceipt>;\n    claimProjectScript(owner: RuntimeBinding, id: CommandId, sourceSnapshot: string): Promise<{\n        script: ProjectScript;\n        directory: string;\n    } | null>;\n    recordProjectScript(owner: RuntimeBinding, id: Comman /* …truncated — full shape in source */',
   },
   {
     name: 'TaskInputMaterial',
@@ -8077,7 +8077,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskRunAuthorization',
-    declaration: 'export interface TaskRunAuthorization {\n    commandId: CommandId;\n    authorizedAt: string;\n    taskVersion: number;\n    executor: \'dsh-sdk\' | NativeTaskExecutor;\n    persistNativeThread?: true | undefined;\n    routeSelection: \'operator-confirmed\' | \'deployment-default\';\n    scope: \'queue-once\' | \'when-ready-once\';\n}',
+    declaration: 'export interface TaskRunAuthorization {\n    commandId: CommandId;\n    authorizedAt: string;\n    taskVersion: number;\n    executor: \'dsh-sdk\' | NativeTaskExecutor;\n    persistNativeThread?: true | undefined;\n    retainCodelyHistory?: true | undefined;\n    routeSelection: \'operator-confirmed\' | \'deployment-default\';\n    scope: \'queue-once\' | \'when-ready-once\';\n}',
   },
   {
     name: 'TaskRunCheckpoint',
@@ -8093,11 +8093,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskRunSummary',
-    declaration: 'export interface TaskRunSummary {\n    nativeCheckpoint?: {\n        threadId: Branded<\'NativeThreadId\'>;\n        turnId: Branded<\'NativeTurnId\'>;\n    };\n    nativeActivity?: Partial<Record<NativeActivityKind, number>>;\n    authorization?: TaskRunAuthorization;\n    previousCheckpoint?: TaskRunCheckpoint;\n    route?: TaskboardSdkRoute;\n    runId: TaskRunId;\n    previousRun: TaskRunId | null;\n    state: \'queued\' | \'preparing\' | \'running\' | \'finished\' | \'failed\' | \'canceled\' | \'interrupted\';\n    control: \'normal\' | \'stop_requested\' | \'finalizing\';\n    connection: \'connected\' | \'suspect\' | \'disconnected\';\n    stopFailure: StopFailure | null;\n    launchFailure: string | null;\n    revision: number;\n    workspace: string;\n    branch: string | null;\n    sessionId: SessionId;\n    sessionNotIncluded?: true;\n    lastEvent: RunSessionEvent | null;\n    interactions: TaskInteractionSummary[];\n    priorSessionId: SessionId | null;\n    mode: \'fresh\' | \'resume\';\n    whenReady?: true | undefined;\n    materialReferences: string[];\n    inputAttemptedAt: string | null;\n    receipt: string | null;\n    endReason: string | null;\n}',
+    declaration: 'export interface TaskRunSummary {\n    codelyCheckpoint?: {\n        sessionId: Branded<\'CodelySessionId\'>;\n        digest: Branded<\'CodelyHistoryDigest\'>;\n    };\n    nativeCheckpoint?: {\n        threadId: Branded<\'NativeThreadId\'>;\n        turnId: Branded<\'NativeTurnId\'>;\n    };\n    nativeActivity?: Partial<Record<NativeActivityKind, number>>;\n    authorization?: TaskRunAuthorization;\n    previousCheckpoint?: TaskRunCheckpoint;\n    route?: TaskboardSdkRoute;\n    runId: TaskRunId;\n    previousRun: TaskRunId | null;\n    state: \'queued\' | \'preparing\' | \'running\' | \'finished\' | \'failed\' | \'canceled\' | \'interrupted\';\n    control: \'normal\' | \'stop_requested\' | \'finalizing\';\n    connection: \'connected\' | \'suspect\' | \'disconnected\';\n    stopFailure: StopFailure | null;\n    launchFailure: string | null;\n    revision: number;\n    workspace: string;\n    branch: string | null;\n    sessionId: SessionId;\n    sessionNotIncluded?: true;\n    lastEvent: RunSessionEvent | null;\n    interactions: TaskInteractionSummary[];\n    priorSessionId: SessionId | null;\n    mode: \'fresh\' | \'resume\';\n    whenReady?: true | undefined;\n    materialReferences: string[];\n    inputAttemptedAt: string | null;\n    receipt: string | null;\n    endReason: string | null;\n}',
   },
   {
     name: 'TaskStartCommand',
-    declaration: 'export interface TaskStartCommand extends TaskCommand {\n    persistNativeThread?: true | undefined;\n    nativeExecutor?: NativeTaskExecutor | undefined;\n    confirmedRoute?: TaskboardSdkRoute | undefined;\n    confirmedScript?: ProjectScript | undefined;\n    whenReady?: true | undefined;\n    mode?: \'fresh\' | \'resume\';\n    previousRun: TaskRunId | null;\n    confirmation: WorkspaceInspection | null;\n    materials: TaskInputMaterial[];\n}',
+    declaration: 'export interface TaskStartCommand extends TaskCommand {\n    persistNativeThread?: true | undefined;\n    retainCodelyHistory?: true | undefined;\n    nativeExecutor?: NativeTaskExecutor | undefined;\n    confirmedRoute?: TaskboardSdkRoute | undefined;\n    confirmedScript?: ProjectScript | undefined;\n    whenReady?: true | undefined;\n    mode?: \'fresh\' | \'resume\';\n    previousRun: TaskRunId | null;\n    confirmation: WorkspaceInspection | null;\n    materials: TaskInputMaterial[];\n}',
   },
   {
     name: 'TaskStartReceipt',

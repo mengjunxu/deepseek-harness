@@ -63,7 +63,7 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
         for await (const chunk of req) chunks.push(chunk)
         requests.push({ path: req.url, body: JSON.parse(Buffer.concat(chunks)) })
         const call = fileAccess && requests.length === 1
-        const script = fileAccess ? [undefined, fileReport(fileAccess)] : reports
+        const script = fileAccess ? [undefined, fileReport(fileAccess)] : [...reports, reports[0].replace('Native delivery', 'Revised native delivery')]
         const text = script[requests.length - 1]
         if (text === null) return
         if (!text && !call) { res.writeHead(400).end(); return }
@@ -79,10 +79,14 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
       })
       await once(server.listen(0, '127.0.0.1'), 'listening')
       fixture = { requests, close: async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
-      config = { command: 'codely', permission: fileAccess === 'write' ? 'allow' : 'reject', args: ['--experimental-acp', '--no-upm', '--no-telemetry', '--no-auto-edit-memory',
+      const home = join(root, 'codely-home')
+      await mkdir(join(home, '.codely-cli'), { recursive: true })
+      await writeFile(join(home, '.codely-cli', 'settings.json'), JSON.stringify({ selectedAuthType: 'openai' }))
+      config = { command: 'codely', codelyHistory: true, permission: fileAccess === 'write' ? 'allow' : 'reject', args: ['--experimental-acp', '--no-upm', '--no-telemetry', '--no-auto-edit-memory',
         '--disable-next-speaker-check', '--no-agents', '--auth-type', 'openai', '--wire-api', 'chat',
         '--openai-base-url', `http://127.0.0.1:${server.address().port}/v1`, '--model', 'fixture-model', '--flash', 'fixture-model',
-        '--approval-mode', fileAccess ? 'default' : 'plan', '--path-policy', 'strict'], env: { CUSTOM_AUTH: '1', HOME: process.env.HOME, OPENAI_API_KEY: 'loopback-fixture' } }
+        '--approval-mode', fileAccess ? 'default' : 'plan', '--path-policy', 'strict'], env: { CUSTOM_AUTH: '1', HOME: home, OPENAI_API_KEY: 'loopback-fixture',
+          CODELY_LITELLM_LOGGER_NO_EMIT: '1', DEV: 'true', HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: 'localhost,127.0.0.1' } }
     }
     await writeFile(overlay, JSON.stringify([{ insert: [{ id: 'native-product', name, config: { ...config, providerName: executor } }] }]))
     return { overlay, close: fixture.close, async waitForHeldRequest() {
@@ -99,6 +103,16 @@ export async function nativeFixture(executor, root, installed, fileAccess, works
       else assert.doesNotMatch(text, /denied|reject|cancel|error|failed/i)
     }, confirmContinuation(feedback) {
       assert.equal(fixture.requests.length, 4)
+      if (executor === 'codely') {
+        const first = fixture.requests[0].body.messages.findLast(row => row.role === 'user')
+        const rows = fixture.requests[3].body.messages
+        const previous = rows.findIndex(row => row.role === 'user' && JSON.stringify(row.content) === JSON.stringify(first.content))
+        const answer = rows.findIndex(row => row.role === 'assistant' && (typeof row.content === 'string'
+          ? row.content === reports[0] : row.content?.some(part => part.text === reports[0])))
+        const followup = rows.findLastIndex(row => row.role === 'user' && JSON.stringify(row.content).includes(feedback))
+        assert.ok(previous >= 0 && answer > previous && followup > answer, 'missing ordered conversation or operator feedback')
+        return
+      }
       const input = fixture.requests[3].body.input
       assert.ok(input.some(item => item.role === 'assistant' && item.content.some(block => block.text === reports[0])))
       assert.ok(input.some(item => item.role === 'user' && item.content.some(block => block.text?.includes(feedback))))
