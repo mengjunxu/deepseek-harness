@@ -19,6 +19,18 @@ const outcomes = {
   blocked: { failure: { code: 'BLOCKED' } }, 'max-tokens': { failure: { code: 'MAX_TOKENS' } },
 } as const
 const errorFacts = z.object({ code: sdkErrorCode.catch('UNKNOWN'), status: httpStatus.optional().catch(undefined) })
+const nonnegativeInteger = z.number().int().nonnegative()
+const inputTurnEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('turn/start'), data: z.object({ turn: nonnegativeInteger }) }),
+  z.object({ type: z.literal('turn/end'), data: z.object({ turn: nonnegativeInteger, reason: z.object({
+    kind: z.enum(['completed', 'aborted', 'interrupted', 'forked', 'blocked', 'max-tokens', 'error']),
+    error: z.unknown().optional(),
+  }) }) }),
+  z.object({ type: z.literal('agent/inbox/spliced'), data: z.object({
+    target: z.literal('next-turn'), start: nonnegativeInteger, removedCount: nonnegativeInteger.default(0),
+    inserted: z.array(z.unknown()), outcome: z.literal('canceled').optional(),
+  }) }),
+])
 
 /**
  * Select Run history fields from an observed SDK turn ending.
@@ -94,27 +106,29 @@ async function readBoundSession(run: SavedTaskRun, offset: number, signal: Abort
 }
 
 /**
- * Verify a restored Run's saved input receipt and last observed event against the original Session.
- * @param run - prior Run whose archive omitted its Session files.
+ * Verify the prior Run's saved input receipt and last observed event against its original Session.
+ * @param run - prior Run selected for continuation.
  * @param signal - cancels the original Session read.
  */
-export async function verifyRestoredSession(run: SavedTaskRun, signal: AbortSignal): Promise<void> {
-  if (!run.sessionNotIncluded && !run.nativeCheckpoint && !run.codelyCheckpoint) return
+export async function verifyPriorSession(run: SavedTaskRun, signal: AbortSignal): Promise<void> {
   const events = await readBoundSession(run, 0, signal)
-  if (!events) throw new Error('the backup did not include the prior Session; restore the original Session files or start fresh')
+  if (!events) {
+    const reason = run.sessionNotIncluded ? 'the backup did not include the prior Session' : 'the original Session is missing'
+    throw new Error(`${reason}; restore the original Session files or start fresh`)
+  }
   const last = run.lastEvent
   if ((run.nativeCheckpoint || run.codelyCheckpoint) && (!last || events.some(event => event.seq > last.seq
     && (event.type === 'turn/start' || event.type === 'turn/end' || event.type === 'agent/inbox/spliced')))) {
     throw new Error('SDK history has advanced beyond the retained Run')
   }
   if (last && !events.some(event => event.seq === last.seq && event.type === last.type && event.time === last.time)) {
-    throw new Error('restored files do not contain the recorded Session position')
+    throw new Error('stored files do not contain the recorded Session position')
   }
   if (run.receipt) {
     const input = taskInput(run)
     if (!events.some(event => event.seq >= (run.inputStartSeq ?? 0) && event.type === 'agent/inbox/spliced'
       && event.data.target === 'next-turn' && event.data.inserted.some(entry => inputReceipt(entry, input) === run.receipt))) {
-      throw new Error('restored files do not match the recorded input receipt')
+      throw new Error('stored files do not match the recorded input receipt')
     }
   }
 }
@@ -132,6 +146,85 @@ export async function sessionInputStart(run: TaskRun, signal: AbortSignal): Prom
   return events.length
 }
 
+interface ReceiptTrace {
+  inboxIndex?: number
+  claimingTurn?: number
+  outcome?: TurnOutcome
+}
+
+/**
+ * Tracks only queued messages matching the Run's submitted input across SDK turns.
+ * @param input - exact text submitted to the SDK.
+ */
+export class InputTurnTrace {
+  private openTurn: number | undefined
+  private readonly receipts = new Map<string, ReceiptTrace>()
+
+  constructor(private readonly input: string) {}
+
+  /**
+   * Follow the SDK's committed queue mutations and turn markers in event order.
+   * @param raw - one event from the bound SDK stream or stored Session.
+   */
+  observe(raw: unknown): void {
+    const parsed = inputTurnEvent.safeParse(raw)
+    if (!parsed.success) return
+    const event = parsed.data
+    switch (event.type) {
+      case 'turn/start':
+        this.openTurn = event.data.turn
+        break
+      case 'turn/end': {
+        const outcome = turnOutcome(event.data.reason)
+        if (outcome !== undefined) {
+          for (const receipt of this.receipts.values()) {
+            if (receipt.claimingTurn === event.data.turn) receipt.outcome = outcome
+          }
+        }
+        this.openTurn = undefined
+        break
+      }
+      case 'agent/inbox/spliced': {
+        const { start, removedCount, inserted, outcome } = event.data
+        for (const receipt of this.receipts.values()) {
+          const index = receipt.inboxIndex
+          if (index === undefined || index < start) continue
+          if (index < start + removedCount) {
+            delete receipt.inboxIndex
+            if (outcome === undefined && this.openTurn !== undefined) receipt.claimingTurn = this.openTurn
+          } else {
+            receipt.inboxIndex = index + inserted.length - removedCount
+          }
+        }
+        for (const [offset, entry] of inserted.entries()) {
+          const receipt = inputReceipt(entry, this.input)
+          if (receipt && !this.receipts.has(receipt)) this.receipts.set(receipt, { inboxIndex: start + offset })
+        }
+        break
+      }
+    }
+  }
+
+  /**
+   * Resolve a received acknowledgement or one unambiguous receipt from the log.
+   * @param received - SDK acknowledgement when the Host recorded one.
+   * @returns the matching receipt, or undefined when it is absent or ambiguous.
+   */
+  receipt(received: string | null): string | undefined {
+    if (received !== null) return this.receipts.has(received) ? received : undefined
+    if (this.receipts.size === 1) return this.receipts.keys().next().value
+  }
+
+  /**
+   * Read the outcome of the turn that claimed the acknowledged prompt.
+   * @param receipt - acknowledged SDK message id.
+   * @returns the captured ending, if this particular receipt has settled.
+   */
+  outcomeFor(receipt: string): TurnOutcome | undefined {
+    return this.receipts.get(receipt)?.outcome
+  }
+}
+
 /**
  * Read the persisted input and any ending from the originally bound Session.
  * @param run - active Run loaded by the Host from its lease.
@@ -147,19 +240,12 @@ export async function recoverSessionPosition(run: TaskRun, signal: AbortSignal):
   const events = await readBoundSession(run, run.inputStartSeq ?? 0, signal)
   const last = events?.at(-1)
   if (!events || !last) return
-  const input = taskInput(run)
-  const matches = new Map<string, number>()
+  const trace = new InputTurnTrace(taskInput(run))
   for (const event of events) {
-    if (event.type !== 'agent/inbox/spliced' || event.data.target !== 'next-turn') continue
-    for (const entry of event.data.inserted) {
-      const receipt = inputReceipt(entry, input)
-      if (receipt && (!run.receipt || receipt === run.receipt) && !matches.has(receipt)) matches.set(receipt, event.seq)
-    }
+    if (event.type === 'agent/inbox/spliced' || event.type === 'turn/start' || event.type === 'turn/end') trace.observe(event)
   }
-  const [match] = matches
-  if (matches.size !== 1 || !match) return
-  const [receipt, seq] = match
-  const ending = events.find(event => event.seq > seq && event.type === 'turn/end')
-  const outcome = ending?.type === 'turn/end' ? turnOutcome(ending.data.reason) : undefined
+  const receipt = trace.receipt(run.receipt)
+  if (receipt === undefined) return
+  const outcome = trace.outcomeFor(receipt)
   return { receipt, position: runSessionEvent.parse(last), ...outcome && { outcome } }
 }

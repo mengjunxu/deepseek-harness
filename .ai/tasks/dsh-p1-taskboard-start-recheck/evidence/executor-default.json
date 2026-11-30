@@ -1,0 +1,31 @@
+{
+  "checkedAt": "2026-11-30T23:30:43+08:00",
+  "artifactEvidence": "local.json",
+  "version": "0.1.7-rc.2",
+  "fixtureSha256": {
+    "taskboard-browser.mjs": "7fd5698d50d951de04cb8534463d5f572129ab6f8212038f75876bade19de7ec",
+    "taskboard-smoke.mjs": "f3d3e6fe0f3e79a086fae1ebf8bcff5473a7b4197d8a5bff0335ff5f6ebc7a54"
+  },
+  "results": [
+    {
+      "savedDefault": "codely",
+      "firstExecutor": "codex",
+      "secondExecutor": "codely",
+      "runsBeforeNewConfirmation": 0,
+      "requestsBeforeNewConfirmation": 0,
+      "confirmedRevision": 2,
+      "nativeRequests": [
+        1,
+        1
+      ],
+      "deliveriesInReview": 2
+    },
+    {
+      "savedDefault": "codely",
+      "available": false,
+      "runs": 0,
+      "modelRequests": 0,
+      "staleRevisionRejected": true
+    }
+  ]
+}

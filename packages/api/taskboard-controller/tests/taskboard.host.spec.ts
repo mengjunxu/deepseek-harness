@@ -1,6 +1,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as Sqlite from '@deepseek-ai/dsh-storage-sqlite'
@@ -13,7 +15,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import TaskboardController from '../src/index.ts'
 import { runCriteria } from '../src/milestones.ts'
-import { turnOutcome } from '../src/session-recovery.ts'
+import { recoverSessionPosition, taskInput, turnOutcome } from '../src/session-recovery.ts'
 import { projectScript, workflow } from '../src/member-board.ts'
 import { codelyCheckpoint, nativeActivity, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
 import type { ScopeObservation } from '../src/stop.ts'
@@ -90,6 +92,52 @@ async function admissionFor(f: Awaited<ReturnType<typeof fixture>>, sessionId: s
     workspace: { directory: f.root, branch: null, baseline: null },
     session: { sessionId, workspace: f.root, home: f.root, provider: 'deepseek-official', compatibility: 'g0' } }
 }
+
+it.each(['claimed', 'canceled', 'pending'] as const)('recovers the receipt without attributing another turn when the input is %s', async (state) => {
+  const f = await fixture()
+  const { executions } = f.service
+  const admission = await admissionFor(f, 'recover-turn')
+  const claimed = await executions.admit(admission)
+  const owner = { ...admission, generation: claimed.generation }
+  const message = createUserMessage({
+    source: { kind: 'user' }, content: [{ type: 'text', text: taskInput(claimed) }],
+  })
+  await executions.submitInput(owner, async () => message.id, 1)
+
+  const ctx = new Context()
+  try {
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions') })
+    const session = ctx.sessions.create(SessionId(admission.session.sessionId), { meta: { cwd: f.root } })
+    session.append('turn/start', { turn: 1 })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] })
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    const other = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Other input' }] })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [other] })
+    if (state === 'canceled') {
+      session.append('agent/inbox/spliced', { target: 'next-turn', start: 1, removedCount: 1, inserted: [], outcome: 'canceled' })
+    }
+    session.append('turn/start', { turn: 2 })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] })
+    session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    if (state === 'claimed') {
+      session.append('turn/start', { turn: 3 })
+      session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] })
+      session.append('turn/end', { turn: 3, reason: { kind: 'blocked' } })
+    }
+    const handle = await ctx.sessionPersistence.create(session.header)
+    try {
+      await handle.append(session.snapshotEvents())
+    } finally {
+      await handle.close()
+    }
+    const recovered = await recoverSessionPosition(await executions.active(owner), new AbortController().signal)
+    expect(recovered?.receipt).toBe(message.id)
+    expect(recovered?.outcome).toEqual(state === 'claimed' ? { failure: { code: 'BLOCKED' } } : undefined)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
 
 it('reopens queued starts in commit order and assigns the oldest Run to one Host', async () => {
   const f = await fixture()

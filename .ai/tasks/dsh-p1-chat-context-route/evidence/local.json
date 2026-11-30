@@ -1,0 +1,12 @@
+{
+  "checkedAt": "2026-11-30T23:49:19+08:00",
+  "changedProviderCapacityRecalculated": true,
+  "referenceBytesAfterSmallRoute": 65536,
+  "referenceBytesAfterLargeRoute": 160000,
+  "unitAndCompositionPassed": 142,
+  "keylessSnapshotsPassed": 4,
+  "filesSha256": {
+    "packages/core/system-prompt/src/index.ts": "2a28a0770b2011c18206202adb660e6c98ac569b4eacdcc142fe2f6f7188bddc",
+    "packages/context/session-reference/src/index.ts": "3930dbc910d6dc3da77930b4a6fa6fc7b79110757fa2835d604e6631c6f41b9f"
+  }
+}

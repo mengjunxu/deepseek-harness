@@ -30,6 +30,14 @@ declare module '@deepseek-ai/cordis' {
      */
     'system-prompt/assemble'(this: Scoped<SystemPrompt>, assembly: PromptAssembly, context: AssembleContext, next: () => Promise<PromptAssembly>): Promise<PromptAssembly>
     /**
+     * Publish a detached snapshot of the final variable values after successful
+     * assembly. Scope-filtered dispatch uses the same scope as assembly.
+     * @param variables - final values after all waterfall listeners.
+     * @param context - the caller's assembly context.
+     * @mode emit
+     */
+    'system-prompt/variables-resolved'(this: Scoped<SystemPrompt>, variables: Readonly<PromptAssembly['variables']>, context: AssembleContext): void
+    /**
      * Emitted when any prompt provider changes. This registry notification is
      * unfiltered because a global change affects every scope.
      * @mode emit
@@ -622,10 +630,12 @@ export class SystemPrompt extends Service {
       tools: orderTools(collected, this.toolOrder, knownNames),
       variables,
     }
+    const target = scopeTarget(this, scope)
     const transformed = await this.ctx.waterfall(
-      scopeTarget(this, scope), 'system-prompt/assemble', assembly, context,
+      target, 'system-prompt/assemble', assembly, context,
       () => Promise.resolve(assembly),
     )
+    this.ctx.emit(target, 'system-prompt/variables-resolved', Object.freeze({ ...transformed.variables }), context)
     if (completeSection === undefined && !runtimeContextSuppressed) return transformed
     return {
       ...transformed,

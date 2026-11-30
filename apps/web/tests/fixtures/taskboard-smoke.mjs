@@ -45,6 +45,9 @@ const hostCrashLostReceipt = process.argv.includes('--host-crash-lost-receipt')
 const hostCrashBeforeReceipt = process.argv.includes('--host-crash-before-receipt')
 const hostCrash = process.argv.includes('--host-crash') || hostCrashLostReceipt
 const crashTaskGoal = 'Keep a detached process after the Host crashes'
+const liveTurnOwnership = process.argv.includes('--live-turn-ownership')
+const runTurnGoal = 'Verify the Taskboard turn result'
+const earlierTurnGoal = 'Earlier SDK input'
 const forceTimeout = process.argv.includes('--force-stop-timeout')
 const scriptScope = process.argv.includes('--script-scope')
 const macosScope = process.argv.includes('--macos-scope') || hostCrash || forceTimeout || scriptScope
@@ -806,6 +809,20 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   const request = { ...original, commandId: randomUUID(), expectedVersion: planned.version, previousRun: first.runId,
     mode: 'resume', confirmation: directory, materials: [{ reference: 'selected', text: 'New continuation material' }],
   }
+  const prior = stopped.runs[0]
+  const session = join(root, 'sessions', prior.sessionId)
+  const complete = join(root, 'complete-continuation-session')
+  await rename(session, complete)
+  await writeSessionCopy(complete, session, prior.sessionId, events => {
+    const position = events.findIndex(event => event.seq === prior.lastEvent.seq)
+    assert.ok(position > 0)
+    return events.slice(0, position)
+  })
+  await assert.rejects(rpc('startRun', { request }), /recorded Session position/)
+  assert.deepEqual((await rpc('detail', { projectId, taskId })).runs.map(run => run.runId), [first.runId])
+  assert.equal(modelRequests.length, 1)
+  await rename(session, join(root, 'stale-continuation-session'))
+  await rename(complete, session)
   const next = await rpc('startRun', { request })
   assert.notEqual(next.runId, first.runId)
   const continued = await pollRun(rpc, projectId, taskId, run => run.runId === next.runId && run.receipt !== null)
@@ -837,17 +854,14 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   const lastPlan = await rpc('planTask', { request: { commandId: randomUUID(), projectId, taskId, expectedVersion: closed.task.version } })
   const priorDirectory = await rpc('inspectPriorWorkspace', { projectId, taskId, priorRun: fresh.runId })
   await rename(join(root, 'sessions', isolated.sessionId), join(root, 'missing-session-fixture'))
-  const missing = await rpc('startRun', { request: { ...request, commandId: randomUUID(), expectedVersion: lastPlan.version,
+  await assert.rejects(rpc('startRun', { request: { ...request, commandId: randomUUID(), expectedVersion: lastPlan.version,
     previousRun: fresh.runId, confirmation: priorDirectory, materials: [],
-  } })
-  const refused = await pollRun(rpc, projectId, taskId, run => run.runId === missing.runId && run.launchFailure !== null)
-  assert.equal(refused.launchFailure, 'SDK Session restoration')
-  assert.equal(refused.receipt, null)
-  assert.equal(refused.inputAttemptedAt, null)
+  } }), /original Session is missing/)
   assert.equal(modelRequests.length, 3)
   const history = await rpc('detail', { projectId, taskId })
-  assert.deepEqual(history.runs.slice(0, 3).map(run => run.receipt), [started.receipt, continued.receipt, isolated.receipt])
-  return { continuedOriginalSession: true, distinctRuns: true, modelRequests: 3, freshMaterialsOnly: true, missingSessionRejected: true }
+  assert.deepEqual(history.runs.map(run => run.receipt), [started.receipt, continued.receipt, isolated.receipt])
+  return { continuedOriginalSession: true, distinctRuns: true, modelRequests: 3, freshMaterialsOnly: true,
+    staleLocalSessionRejected: true, missingSessionRejected: true }
 }
 
 function encodeBackup(document) {
@@ -1745,7 +1759,7 @@ const model = createServer(async (request, response) => {
     if (requestIndex === 2) bothModels.resolve()
     await dispatchRelease.promise
   }
-  if (failedRetryProbe && modelRequests.length === 1) {
+  if ((failedRetryProbe && requestIndex === 1) || (liveTurnOwnership && requestIndex === 2)) {
     response.writeHead(400, { 'content-type': 'application/json' })
     response.end(JSON.stringify({ error: { type: 'invalid_request_error', message: 'Deliberate fixture rejection' } }))
     return
@@ -1817,6 +1831,16 @@ async function writeExecutionPatch(modelEndpoint, patches = [], testPlugin) {
     }] })
   }
   await writeFile(executionPatch, JSON.stringify(overlay))
+}
+
+async function prependIndependentPromptPatch() {
+  const filename = 'taskboard-prepend-sdk-prompt.mjs'
+  await copyFile(new URL('./' + filename, import.meta.url), join(root, filename))
+  const patch = join(root, 'prepend-sdk-prompt.yml')
+  await writeFile(patch, JSON.stringify([{ insert: [{
+    id: 'taskboard-prepend-sdk-prompt', name: './' + filename, config: { taskGoal: runTurnGoal, earlierGoal: earlierTurnGoal },
+  }] }]))
+  return patch
 }
 
 async function lossOfSdkReplyPatch() {
@@ -2020,8 +2044,25 @@ async function verifyUnconfirmedReviewRecovery() {
   }
 }
 
+async function restoreNativeHandoff(ids, detail, successorId) {
+  const archive = await server.rpc('exportBackup', {})
+  const invalid = JSON.parse(archive)
+  const successor = invalid.payload.runs.find(run => run.admission.runId === successorId)
+  successor.previousCheckpoint.sessionId = successor.admission.session.sessionId
+  await server.stop()
+  server = await boot(true, join(root, 'handoff-restored'))
+  await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(invalid) }), /inconsistent Run checkpoint/)
+  assert.deepEqual(await server.rpc('listProjects', {}), [])
+  assert.deepEqual(await server.rpc('restoreBackup', { archive }), {
+    projects: 1, tasks: 1, missingSessions: 2, canceledQueuedRuns: 0,
+  })
+  assert.deepEqual(await server.rpc('detail', ids), {
+    ...detail, runs: detail.runs.map(run => ({ ...run, sessionNotIncluded: true })),
+  })
+}
+
 async function verifyInterruptedSwitch() {
-  const { queueNativeRun, stopNativeRun, startStoppedNativeTask, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
+  const { queueNativeRun, stopNativeRun, startStoppedNativeTask, inspectNativeResubmission } = await import('./taskboard-browser.mjs')
   const label = executor => executor === 'codex' ? 'Codex' : 'Codely'
   await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), label(nativeExecutor))
   await native.waitForHeldRequest()
@@ -2116,14 +2157,16 @@ async function verifyInterruptedSwitch() {
   await server.stop()
   server = await boot(true)
   assert.deepEqual(await server.rpc('detail', ids), detail)
-  await inspectCodelyResubmission(server.url, server.cookie, /Native delivery · Delivery 1/, stopped)
+  await restoreNativeHandoff(ids, detail, successor.runId)
+  await inspectNativeResubmission(server.url, server.cookie, /Native delivery · Delivery 1/, { stoppedRun: stopped, freshHost: true })
+  assert.deepEqual([native.requests.length, nextNative.requests.length, modelRequests.length], [2, 2, 0])
   return { executors: [nativeExecutor, nextExecutor], generations: [stoppedRecord.generation, newLease],
     reopenedBeforeAuthorization: true, staleWorkspaceRejected: true, readPredecessorEdit: true, exitSource: stoppedRecord.exitEvidence.source,
-    runStates: ['interrupted', 'finished'], deliveries: 1, restoredState: detail.task.status }
+    runStates: ['interrupted', 'finished'], deliveries: 1, restoredState: detail.task.status, backupRestored: true, wrongCheckpointRejected: true }
 }
 
 async function verifyNativeSwitch() {
-  const { queueNativeRun, returnAndStartNativeRun, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
+  const { queueNativeRun, returnAndStartNativeRun, inspectNativeResubmission } = await import('./taskboard-browser.mjs')
   const firstMaterial = randomUUID()
   await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), 'Codex', firstMaterial)
   const [project] = await server.rpc('listProjects', {})
@@ -2179,9 +2222,20 @@ async function verifyNativeSwitch() {
   await server.stop()
   server = await boot(true)
   assert.deepEqual(await server.rpc('detail', ids), detail)
-  await inspectCodelyResubmission(server.url, server.cookie, /Native delivery · Delivery 2/)
+  await restoreNativeHandoff(ids, detail, successor.runId)
+  assert.deepEqual(await server.rpc('runTaskSpec', { ...ids, runId: successor.runId }), spec)
+  await inspectNativeResubmission(server.url, server.cookie, /Native delivery · Delivery 2/, { accept: true, freshHost: true })
+  const accepted = await server.rpc('detail', ids)
+  assert.equal(accepted.task.status, 'done')
+  assert.deepEqual(accepted.reviews.map(review => [review.deliveryId, review.verdict]),
+    [[delivery.id, 'return'], [detail.deliveries[1].id, 'accept']])
+  await server.stop()
+  server = await boot(true, join(root, 'handoff-restored'))
+  assert.deepEqual(await server.rpc('detail', ids), accepted)
+  assert.deepEqual([native.requests.length, nextNative.requests.length, modelRequests.length], [1, 1, 0])
   return { executors: ['codex', 'codely'], freshSessions: 2, crossExecutorResumeRejected: true,
-    linkedDeliveryVersion: delivery.version, decisions: ['return'], restoredState: detail.task.status }
+    linkedDeliveryVersion: delivery.version, decisions: ['return', 'accept'], restoredState: detail.task.status,
+    backupRestored: true, wrongCheckpointRejected: true, acceptedAfterRestart: accepted.task.status }
 }
 
 async function createProjectBaseline() {
@@ -2214,9 +2268,9 @@ try {
   if (scriptScope) await writeFile(join(projectRoot, 'package.json'), JSON.stringify({ private: true, scripts: { test: 'node taskboard-scope-tool.mjs' } }))
   if (macosScope) await copyFile(new URL('./taskboard-mac-scope-tool.mjs', import.meta.url), scopeToolPath)
   const sdkPatches = lostReceipt || hostCrashLostReceipt || failedRecovery ? [await lossOfSdkReplyPatch()]
-    : hostCrashBeforeReceipt ? [await withholdSdkPromptPatch()] : []
+    : hostCrashBeforeReceipt ? [await withholdSdkPromptPatch()] : liveTurnOwnership ? [await prependIndependentPromptPatch()] : []
   if (parallel || denied || resume || macosScope || hostCrashBeforeReceipt || interactionProbe || disconnectProbe
-    || missingPreference || nativeExecutor || milestoneProbe || taskToolsProbe || deliveryProbe || browserRunProbe || failedRetryProbe || prDelivery) {
+    || missingPreference || nativeExecutor || milestoneProbe || taskToolsProbe || deliveryProbe || browserRunProbe || failedRetryProbe || liveTurnOwnership || prDelivery) {
     const invalid = join(root, 'invalid-approval.yml')
     if (denied) await writeFile(invalid, '- id: approval\n  config:\n    policy: invalid-test-policy\n')
     await once(model.listen(0, '127.0.0.1'), 'listening')
@@ -2310,11 +2364,19 @@ try {
     console.log(JSON.stringify(await receiveTeamFixture(path)))
   } else if (missingPreference || defaultPreference) {
     const { verifyExecutorPreference } = await import('./taskboard-browser.mjs')
-    await verifyExecutorPreference(server.url, server.cookie, await realpath(projectRoot), missingPreference, async () => {
+    const revisedDescription = 'Read the revised fixture requirements'
+    const revisedTask = await verifyExecutorPreference(server.url, server.cookie, await realpath(projectRoot), missingPreference, async () => {
       const [project] = await server.rpc('listProjects', {})
       const [task] = await server.rpc('listTasks', { projectId: project.id, includeArchived: false })
-      await server.rpc('comment', { request: { projectId: project.id, taskId: task.id, expectedVersion: task.version,
-        commandId: randomUUID(), text: 'Review the latest task activity before dispatch' } })
+      const { title, acceptance, labels, priority } = task
+      const ids = { projectId: project.id, taskId: task.id }
+      await server.rpc('editTask', { request: { ...ids, expectedVersion: task.version, commandId: randomUUID(),
+        requirements: { title, acceptance, labels, priority, description: revisedDescription } } })
+      const { task: revised, runs } = await server.rpc('detail', ids)
+      assert.equal(revised.revision, task.revision + 1)
+      assert.deepEqual(runs, [])
+      assert.deepEqual([native?.requests.length ?? 0, nextNative?.requests.length ?? 0, modelRequests.length], [0, 0, 0])
+      return revised
     })
     const [project] = await server.rpc('listProjects', {})
     const tasks = await server.rpc('listTasks', { projectId: project.id, includeArchived: false })
@@ -2322,6 +2384,7 @@ try {
       assert.equal(tasks.length, 1)
       assert.deepEqual((await server.rpc('detail', { projectId: project.id, taskId: tasks[0].id })).runs, [])
     } else {
+      assert.ok(revisedTask)
       assert.equal(tasks.length, 2)
       for (const task of tasks) {
         const { runs, reviews } = await server.rpc('detail', { projectId: project.id, taskId: task.id })
@@ -2331,11 +2394,20 @@ try {
         assert.deepEqual(runs[0].route, { provider: 'deepseek-official', model: 'deepseek-v4-pro' })
         assert.equal(task.status, 'in_review')
         assert.deepEqual(reviews, [])
+        if (task.id === revisedTask.id) {
+          const spec = await server.rpc('runTaskSpec', { projectId: project.id, taskId: task.id, runId: runs[0].runId })
+          assert.equal(spec.revision, revisedTask.revision)
+          assert.equal(spec.input.description, revisedDescription)
+        }
       }
       assert.deepEqual([native.requests.length, nextNative.requests.length], [1, 1])
+      const input = JSON.stringify(native.requests[0].body.input)
+      assert.ok(input.includes(revisedDescription))
+      assert.ok(!input.includes('Read the confirmed fixture requirements'))
     }
     assert.equal(modelRequests.length, 0)
-    console.log(JSON.stringify({ defaultExecutor: 'codely', missing: missingPreference, runs: missingPreference ? 0 : tasks.length }))
+    console.log(JSON.stringify({ defaultExecutor: 'codely', missing: missingPreference, runs: missingPreference ? 0 : tasks.length,
+      ...(revisedTask && { confirmedRevision: revisedTask.revision }) }))
   } else if (interruptedSwitch) {
     console.log(JSON.stringify(await verifyInterruptedSwitch()))
   } else if (nativeSwitch) {
@@ -2420,7 +2492,7 @@ try {
     console.log(JSON.stringify({ executor: nativeExecutor, fileAccess: nativeFileAccess, nativeActivity: run.nativeActivity, changedFiles: delivery.code.files.length, pendingHumanReview: true }))
   } else if (nativeExecutor) {
     const originalOverlay = await readFile(native.overlay)
-    const { queueNativeRun, returnAndStartNativeRun, inspectCodelyResubmission } = await import('./taskboard-browser.mjs')
+    const { queueNativeRun, returnAndStartNativeRun, inspectNativeResubmission } = await import('./taskboard-browser.mjs')
     await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), nativeExecutor === 'codex' ? 'Codex' : 'Codely')
     const [project] = await server.rpc('listProjects', {})
     const projectId = project.id
@@ -2551,7 +2623,7 @@ try {
       await server.stop()
       server = await boot(true, join(root, 'native-restored'))
       assert.deepEqual(await server.rpc('detail', ids), continued)
-      await inspectCodelyResubmission(server.url, server.cookie)
+      await inspectNativeResubmission(server.url, server.cookie)
       const saved = JSON.parse(await server.rpc('exportBackup', {}))
       const copy = saved.payload.runs.find(row => row.admission.runId === resumed.runId)
       await server.stop()
@@ -2706,6 +2778,18 @@ try {
     console.log(JSON.stringify(await verifyHostCrash(projectId, inspected)))
   } else if (hostCrashBeforeReceipt) {
     console.log(JSON.stringify(await verifyHostCrashBeforeReceipt(projectId, inspected)))
+  } else if (liveTurnOwnership) {
+    const start = await createStartRequest(server.rpc, projectId, inspected, runTurnGoal)
+    const { runId } = await server.rpc('startRun', { request: start })
+    const run = await pollRun(server.rpc, projectId, start.taskId, row => row.runId === runId && ['finished', 'failed', 'interrupted'].includes(row.state))
+    assert.equal(run.state, 'failed')
+    assert.deepEqual(run.sdkFailure, { code: 'INVALID_REQUEST', status: 400 })
+    assert.ok(run.receipt)
+    assert.equal(modelRequests.length, 2)
+    const latestUsers = modelRequests.map(body => JSON.stringify(JSON.parse(body).messages.at(-1)))
+    assert.ok(latestUsers[0].includes(earlierTurnGoal))
+    assert.ok(latestUsers[1].includes(runTurnGoal))
+    console.log(JSON.stringify({ earlierTurnIgnored: true, sdkFailure: run.sdkFailure, modelRequests: modelRequests.length }))
   } else if (perfProbe) {
     console.log(JSON.stringify(await measureBoard(projectId)))
   } else if (failedRetryProbe) {

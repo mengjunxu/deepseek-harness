@@ -221,4 +221,25 @@ Emitted when any prompt provider changes. This registry notification is unfilter
 ```
 
 Source: [`packages/core/system-prompt/src/index.ts`](../../packages/core/system-prompt/src/index.ts)
+
+<a id="system-promptvariables-resolved--emit"></a>
+
+#### `system-prompt/variables-resolved` — emit
+
+Publish a detached snapshot of the final variable values after successful assembly. Scope-filtered dispatch uses the same scope as assembly.
+
+```ts cordis-catalog
+/**
+ * Publish a detached snapshot of the final variable values after successful
+ * assembly. Scope-filtered dispatch uses the same scope as assembly.
+ * @param variables - final values after all waterfall listeners.
+ * @param context - the caller's assembly context.
+ * @mode emit
+ */
+'system-prompt/variables-resolved'(this: Scoped<SystemPrompt>, variables: Readonly<PromptAssembly['variables']>, context: AssembleContext): void
+```
+
+Types: [Scoped](scope.zh.md)
+
+Source: [`packages/core/system-prompt/src/index.ts`](../../packages/core/system-prompt/src/index.ts)
 <!-- END GENERATED cordis-surface -->

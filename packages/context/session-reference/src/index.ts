@@ -123,15 +123,11 @@ export class SessionReferenceResolver extends TypertRemoteService {
         'SESSION_REFERENCE_INVALID_CONFIG',
       )
     }
-    // Prepend observes model-selection overrides after downstream assembly completes.
-    ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
-      const assembly = await next()
+    ctx.on('system-prompt/variables-resolved', ({ provider, model }, context) => {
       if (context.agent !== undefined) {
-        const { provider, model } = assembly.variables
         this.assembledRoutes.set(context.agent, { provider, model })
       }
-      return assembly
-    }, { prepend: true })
+    })
     ctx.on('agent/pre-step', async ({ agent, signal }, next): Promise<PreStepDecision> => {
       const decision = await next()
       if (decision.kind === 'reject') return decision

@@ -5,3 +5,11 @@
 2026-11-29T18:32:50+08:00 10080 分钟窗口剩余 11%，北京时间 12 月 1 日 17:35 重置。源码 Codex→Codely 目录变更拒绝、人工复查和重新授权已通过；缺失默认执行器及任务版本变更的 Web 回归通过。最终修改的定向 lint、单包类型检查及 20 项文档快速门禁通过。
 
 2026-11-29T18:36:23+08:00 get_usage_limits 的 Codex 窗口为 10080 分钟，usedPercent 90，剩余 10%，北京时间 12 月 1 日 17:35 重置。最后已启动的 native-switch 安装验收退出码 0，三个场景通过。未启动下一项测试。已交接并释放写入权。
+
+2026-11-30T23:21:54+08:00 Codex 接手。已核对本地提交和安装包中工作台 UI、Host 控制器的 SHA-256。get_usage_limits 的 10080 分钟窗口剩余 86%，北京时间 12 月 7 日 15:29:10 重置。
+
+2026-11-30T23:23:00+08:00 PASS `npm_config_offline=true pnpm run release:verify-packed-install --family dsh --from <dsh> --from <vendor> --from <native> --taskboard executor-default`。独立安装 0.1.7-rc.2 的默认及覆盖两个 Run 均待验收。缺失默认执行器时，选中 SDK 后任务版本变化会禁用旧确认，Run 和模型请求均为 0。复核 get_usage_limits 的 10080 分钟窗口，剩余 86%，北京时间 12 月 7 日 15:29:09 重置。
+
+2026-11-30T23:25:22+08:00 第一次扩展回归 FAIL，浏览器定位同时匹配当前需求和折叠的历史文字。定位改为可见需求，修订号从 TaskSpec 读取。再次运行同一安装命令 PASS，覆盖修订 2 的确认、Codex 实际输入、两份待验交付和缺失默认执行器的零派发。复核 get_usage_limits 的 10080 分钟窗口，剩余 86%，北京时间 12 月 7 日 15:29:09 重置。
+
+2026-11-30T23:30:43+08:00 PASS 最终 executor-default 安装复测和定向 Web 回归。部署缺少默认 Codely 时，显式选择 DSH SDK 后的需求编辑仍禁用旧确认，取消后未生成 Run。

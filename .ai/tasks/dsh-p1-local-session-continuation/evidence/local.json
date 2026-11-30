@@ -1,0 +1,20 @@
+{
+  "checkedAt": "2026-11-30T23:43:22+08:00",
+  "platform": "macOS arm64",
+  "profile": "web with sdk",
+  "modelEndpoint": "loopback",
+  "filesSha256": {
+    "packages/api/taskboard-controller/src/index.ts": "cc43cca6d7b70ae1560615c6dda7ec1d397727b5252fac6309e1bb91b827719e",
+    "packages/api/taskboard-controller/src/session-recovery.ts": "30aef6c0d2241c3943aae011e59f86968a624a9c1e8ea48d5e79a7a9476fe9ec",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "f078da6163bebb977ee991d27ae0f493153c59a8e6ed2865eb080efc5f07910e"
+  },
+  "baselineStaleLogEnteredQueue": true,
+  "webPassed": 4,
+  "controllerPassed": 39,
+  "docsQuickPassed": 20,
+  "staleLocalBeforeAdmission": true,
+  "missingLocalBeforeAdmission": true,
+  "backupQueueRevalidated": true,
+  "sameSessionContinued": true,
+  "freshWorkspaceNewSession": true
+}

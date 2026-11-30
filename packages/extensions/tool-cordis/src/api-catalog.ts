@@ -2359,11 +2359,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'matching semantic documents in ascending seq order.',
       },
       {
-        signature: 'async readSurface(sessionId: SessionId): Promise<SessionSurfaceSnapshot>',
-        description: 'Read one session\'s complete current model surface from one corpus observation.',
-        parameters: [{ name: 'sessionId', description: 'live-preferred session id to read.' }],
-        returns: 'cloned header, current surface, and the last sequence number included in the raw-log capture.',
-        throws: ['when source resolution fails or the session surface is invalid.'],
+        signature: 'async readSurface(sessionId: SessionId, throughSeq?: OptionalSessionSeq): Promise<SessionSurfaceSnapshot>',
+        description: 'Read the ordered surface events at the current or a recorded log position.',
+        parameters: [{ name: 'sessionId', description: 'live-preferred session id to read.' }, { name: 'throughSeq', description: 'inclusive event position, null for an empty prefix, or omitted for the latest position.' }],
+        returns: 'cloned header, folded surface events, and the last sequence included in the capture.',
+        throws: ['when the source, requested event, or valid surface cannot be read.'],
       },
       {
         signature: 'async traceSession(sessionId: SessionId, signal?: AbortSignal): Promise<SessionLineageTrace>',
@@ -4630,6 +4630,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Emitted when any prompt provider changes.',
     description: 'Emitted when any prompt provider changes. This registry notification is unfiltered because a global change affects every scope.',
     parameters: [],
+  },
+  {
+    name: 'system-prompt/variables-resolved',
+    mode: 'emit',
+    signature: '\'system-prompt/variables-resolved\'(this: Scoped<SystemPrompt>, variables: Readonly<PromptAssembly[\'variables\']>, context: AssembleContext): void',
+    summary: 'Publish a detached snapshot of the final variable values after successful assembly.',
+    description: 'Publish a detached snapshot of the final variable values after successful assembly. Scope-filtered dispatch uses the same scope as assembly.',
+    parameters: [{ name: 'variables', description: 'final values after all waterfall listeners.' }, { name: 'context', description: 'the caller\'s assembly context.' }],
   },
   {
     name: 'tools/change',

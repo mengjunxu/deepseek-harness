@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-11-30T23:59:04+08:00",
+  "platform": "macOS arm64",
+  "baselineMisattributions": 3,
+  "recoveryStatesVerified": [
+    "claimed",
+    "canceled",
+    "pending"
+  ],
+  "controllerPassed": 42,
+  "webSdkPassed": 5,
+  "keylessSnapshotsPassed": 2,
+  "docQuickPassed": 20,
+  "filesSha256": {
+    "packages/api/taskboard-controller/src/session-recovery.ts": "b9ee2bc53ec1d47d2197caaa126aa0781b2cc2def17e78ef9fc49430cb279846",
+    "packages/api/taskboard-controller/tests/taskboard.host.spec.ts": "dee63530d838d0b84768d5695da73f7c79be86e4aa3d694ce5b8f53104312aa0"
+  }
+}

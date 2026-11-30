@@ -33,15 +33,15 @@ export interface SessionRecord {
   persisted: boolean
 }
 
-/** One atomic live-preferred observation of a session's current model surface. */
+/** One atomic live-preferred observation of the surface at an inclusive log position. */
 export interface SessionSurfaceSnapshot {
   /** Cloned session header selected from the same corpus observation as `events`. */
   session: SessionHeader
-  /** Exact number of fork-inherited events in the observed log. */
+  /** Exact number of fork-inherited events in the captured log prefix. */
   inheritedEventCount: SessionLogOffset
   /** Highest raw-log seq included in the observation, or `null` for an empty log. */
   capturedThroughSeq: OptionalSessionSeq
-  /** Cloned current surface events in model-history order. */
+  /** Cloned events active at the captured position, in model-history order. */
   events: SurfaceEvent[]
 }
 

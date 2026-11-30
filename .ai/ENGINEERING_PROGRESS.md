@@ -1,6 +1,20 @@
-# DSH ChatGPT 集成工程进度总结（截至 2026-11-29）
+# DSH ChatGPT 集成工程进度总结（截至 2026-12-01）
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
+
+## 2026-12-01 实时 Run 结果归属
+
+工作台在收到 Run 的 SDK 回执后，使用实际领取该输入的轮次结果。正式 SDK 的另一个轮次先完成时，Run 会继续等待。本次回归核对目标轮次的 HTTP 400、丢回执恢复和 Codex / Codely 路径。操作者要求本步后暂停。[验证和交接](tasks/dsh-p1-run-live-turn/handoff.md)。
+
+## 2026-11-30 会话上下文与 Run 恢复
+
+Host 在本机和恢复归档两种情况下核对续接 Session 的已保存回执与事件位置。[续接复测](tasks/dsh-p1-local-session-continuation/handoff.md)。Host 重启后仅使用领取本次输入的轮次结果。[恢复对账](tasks/dsh-p1-run-recovery-turn/handoff.md)。
+
+Chat 引用按最终模型的窗口设置预算。Session 查询可在后续压缩后读取保存位置的表层事件。[引用预算](tasks/dsh-p1-chat-context-route/handoff.md)和[历史读取](tasks/dsh-p1-context-position/handoff.md)。
+
+## 2026-11-30 单机执行器接手验收
+
+独立安装的 macOS 工作台将接手后的任务恢复到同机空白 SQLite。两次 Run 的授权和前序检查点、交付及人工决定均可核对。备份中的前序 Session 错配会拒绝恢复。Codex 交付退回后切换到 Codely，恢复后的测试交付经浏览器接受并重启，任务仍为已完成。[P2-05 验收](tasks/dsh-p2-native-handoff-restore/handoff.md)。
 
 ## 2026-11-29 接手中止 Run 的工作目录
 

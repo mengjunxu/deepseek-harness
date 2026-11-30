@@ -1,0 +1,22 @@
+{
+  "checkedAt": "2026-12-01T00:06:28+08:00",
+  "platform": "macOS arm64",
+  "modelEndpoints": "loopback",
+  "oldState": "finished",
+  "boundState": "failed",
+  "sdkFailure": {
+    "code": "INVALID_REQUEST",
+    "status": 400
+  },
+  "webSdkPassed": 9,
+  "codelyContinuationPassed": true,
+  "keylessSnapshotsPassed": 2,
+  "docQuickPassed": 20,
+  "filesSha256": {
+    "packages/api/taskboard-controller/src/dispatch.ts": "9d73c1ff7b6fa95b11c84ad5cf04b8b7a1ad8cf017610ec44cc2a5128c3961ee",
+    "packages/api/taskboard-controller/src/session-recovery.ts": "1c02e4194bf4a063d5c40628d5a4176499fb8cbd81ab52a766f30c4b35d3d12b",
+    "apps/web/tests/fixtures/taskboard-prepend-sdk-prompt.mjs": "9b65b942acf387cfe5401ff18be4de5e5bb97a9abedfd13d566fa406c254151b",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "4a89f2b73a09e4c7f474e70ec837c488619f6631bb4a9a0c8ee1b48e9a8e62f7",
+    "apps/web/tests/taskboard.e2e.ts": "a5e76a52da1bd9224d75bc5e26410b2796652f287d5993a884e7f158c02ad2aa"
+  }
+}

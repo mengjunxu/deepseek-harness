@@ -3,7 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createScope, scopeOf } from '@deepseek-ai/dsh-scope'
 import type { Scope, ScopeKey } from '@deepseek-ai/dsh-scope'
 import SystemPrompt, { TOOL_ORDER_REST, renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
-import type { Config, PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
+import type { AssembleContext, Config, PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 
 async function mount(config: Config = {}): Promise<Context> {
   const ctx = new Context()
@@ -205,6 +205,32 @@ describe('scoped tool providers and toolOrder × restriction', () => {
 })
 
 describe('scoped assemble dispatch', () => {
+  it('publishes final detached variables only to the assembly scope', async () => {
+    const ctx = await mount()
+    try {
+      const scope = await mintScope(ctx, 'selected')
+      const other = await mintScope(ctx, 'other')
+      const resolved = vi.fn<(variables: Readonly<PromptAssembly['variables']>, context: AssembleContext) => void>()
+      const unrelated = vi.fn()
+      scope.ctx.on('system-prompt/variables-resolved', resolved)
+      other.ctx.on('system-prompt/variables-resolved', unrelated)
+      const context = { scope: scopeKeyOf(scope) }
+      scope.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+        const result = await next()
+        return { ...result, variables: { ...result.variables, model: 'selected' } }
+      })
+      const assembly = await ctx.systemPrompt.assemble(context)
+      expect(resolved).toHaveBeenCalledExactlyOnceWith(assembly.variables, context)
+      assembly.variables.model = 'later'
+      expect(resolved.mock.calls[0]?.[0].model).toBe('selected')
+      await ctx.systemPrompt.assemble()
+      expect(resolved).toHaveBeenCalledOnce()
+      expect(unrelated).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('an agent.ctx assemble listener shapes only its own scope\'s assemblies', async () => {
     const ctx = await mount()
     const scope = await mintScope(ctx, 'child')

@@ -558,6 +558,26 @@ describe('model-relative reference budgets', () => {
     expect(resolve).toHaveBeenLastCalledWith('selected', 'small', signal)
   })
 
+  it('uses the final route when an outer assembly listener switches models', async () => {
+    const { ctx, agent, resolve, prepare } = await setup()
+    let model = 'small'
+    ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+      const assembly = await next()
+      return { ...assembly, variables: { ...assembly.variables, provider: 'routed', model } }
+    }, { prepend: true })
+    resolve.mockImplementation(async (provider, model) => ({
+      provider, id: model, name: model, context: { contextWindow: model === 'small' ? 8_000 : 200_001 },
+    }))
+
+    await ctx.systemPrompt.assemble({ agent, scope: agent })
+    expect(bytes(await prepare())).toBe(65_536)
+    expect(resolve).toHaveBeenLastCalledWith('routed', 'small', undefined)
+    model = 'large'
+    await ctx.systemPrompt.assemble({ agent, scope: agent })
+    expect(bytes(await prepare())).toBe(160_000)
+    expect(resolve).toHaveBeenLastCalledWith('routed', 'large', undefined)
+  })
+
   it('uses the floor for absent metadata, service, or assembled route and ignores diagnostic assemblies', async () => {
     const { ctx, agent, resolve, prepare, llmFiber } = await setup()
     await ctx.systemPrompt.assemble()

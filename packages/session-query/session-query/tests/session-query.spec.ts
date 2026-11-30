@@ -1042,6 +1042,14 @@ describe('session-query exact reads', () => {
       [4, 'user/message'],
       [5, 'assistant/message'],
     ])
+    const beforeCompaction = await ctx.sessionQuery.readSurface(session.id, SessionSeq(1))
+    expect(beforeCompaction.capturedThroughSeq).toBe(1)
+    expect(beforeCompaction.events).toEqual([first])
+    const betweenCompactions = await ctx.sessionQuery.readSurface(session.id, retained.seq)
+    expect(betweenCompactions.capturedThroughSeq).toBe(retained.seq)
+    expect(betweenCompactions.events.map(event => event.seq)).toEqual([2, 3])
+    await expect(ctx.sessionQuery.readSurface(session.id, null)).resolves.toMatchObject({ capturedThroughSeq: null, events: [] })
+    await expect(ctx.sessionQuery.readSurface(session.id, SessionSeq(6))).rejects.toMatchObject({ code: 'SESSION_QUERY_EVENT_NOT_FOUND' })
     if (snapshot.events[0]?.type !== 'user/message') throw new Error('expected current user message')
     expect(() => {
       (snapshot.events[0]!.data as unknown as { content: unknown[] }).content = []
@@ -1060,6 +1068,50 @@ describe('session-query exact reads', () => {
       capturedThroughSeq: null,
       events: [],
     })
+  })
+
+  it('counts only inherited events included at the requested position', async () => {
+    const ctx = await liveContext()
+    try {
+      const source = ctx.sessions.create(SessionId('surface-source'))
+      source.append('turn/start', { turn: 1 })
+      const user = source.append('user/message', createUserMessage({
+        content: [{ type: 'text', text: 'Inherited history' }], source: { kind: 'user' },
+      }), { surfaceOp: 'append' })
+      source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      const fork = ctx.sessions.fork(source.id, undefined, SessionId('surface-fork'))
+      expect(fork.inheritedEventCount).toBe(3)
+      const prefix = await ctx.sessionQuery.readSurface(fork.id, user.seq)
+      expect(prefix.inheritedEventCount).toBe(2)
+      expect(prefix.events).toEqual([user])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('reconstructs an older surface from the detached persisted log', async () => {
+    const meta = header('persisted-surface')
+    const events = eventLog('Original context')
+    const checkpoint = createUserMessage({
+      content: [{ type: 'text', text: 'Later checkpoint' }], source: checkpointSource('later-summary'),
+    })
+    events.push({
+      type: 'user/message', seq: SessionSeq(1), time: 11, data: checkpoint,
+      surfaceOp: { op: 'replace', startSeq: SessionSeq(0), endSeq: SessionSeq(0) },
+      sourceEventSeqs: [SessionSeq(0)],
+    })
+    TestPersistence.reset([{ meta, events }])
+    const ctx = await liveContext()
+    try {
+      await ctx.plugin(TestPersistence)
+      await expect(ctx.sessionQuery.readSurface(meta.id)).resolves.toMatchObject({ events: [events[1]] })
+      await expect(ctx.sessionQuery.readSurface(meta.id, SessionSeq(0))).resolves.toMatchObject({
+        capturedThroughSeq: 0, events: [events[0]],
+      })
+      expect(ctx.sessions.get(meta.id)).toBeUndefined()
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('returns a bounded detached raw-event window and validates the request', async () => {

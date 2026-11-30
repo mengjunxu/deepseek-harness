@@ -146,8 +146,8 @@ export function queueOpenaiTasks(url, cookie, titles) {
   })
 }
 
-/** Check the browser preference across a reload, per-Run overrides and an unavailable deployment. */
-export function verifyExecutorPreference(url, cookie, directory, unavailable, changeTask) {
+/** Check the browser preference and require a fresh confirmation after a requirements edit. */
+export function verifyExecutorPreference(url, cookie, directory, unavailable, reviseTask) {
   return withTaskboard(url, cookie, async (page, board, taskboard) => {
     const first = await createTask(page, board, directory, 'Override once', 'Read the confirmed fixture requirements')
     await board.getByText('Execution settings', { exact: true }).click()
@@ -160,8 +160,8 @@ export function verifyExecutorPreference(url, cookie, directory, unavailable, ch
       assert.equal(await start.getByRole('button', { name: 'Queue run' }).isEnabled(), false)
       await start.getByRole('button', { name: 'DSH SDK', exact: true }).click()
       await expect(start.getByRole('button', { name: 'Queue run' })).toBeEnabled()
-      await changeTask()
-      await start.getByRole('alert').getByText(/This task changed/).waitFor()
+      await reviseTask()
+      await expect(start.getByRole('alert')).toHaveText(/This task changed/)
       await expect(start.getByRole('button', { name: 'Queue run' })).toBeDisabled()
       await start.getByRole('button', { name: 'Cancel' }).click()
       assert.equal(await preference.inputValue(), 'codely')
@@ -179,7 +179,18 @@ export function verifyExecutorPreference(url, cookie, directory, unavailable, ch
     await first.getByRole('button', { name: 'Start run' }).click()
     assert.equal(await start.getByRole('button', { name: 'Codely', exact: true }).getAttribute('aria-pressed'), 'true')
     await start.getByRole('button', { name: 'Codex', exact: true }).click()
-    await start.getByRole('button', { name: 'Queue run' }).click()
+    const queue = start.getByRole('button', { name: 'Queue run' })
+    await expect(queue).toBeEnabled()
+    const revised = await reviseTask()
+    await expect(start.getByRole('alert')).toHaveText(/This task changed/)
+    await expect(queue).toBeDisabled()
+    await start.getByRole('button', { name: 'Cancel' }).click()
+    await first.getByText(revised.description, { exact: true }).filter({ visible: true }).waitFor()
+    await first.getByRole('button', { name: 'Start run' }).click()
+    await start.getByText(new RegExp('Revision ' + revised.revision + '$')).waitFor()
+    await expect(start.getByRole('button', { name: 'Codely', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await start.getByRole('button', { name: 'Codex', exact: true }).click()
+    await queue.click()
     await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Override once' }).waitFor({ timeout: 60_000 })
     const second = await addTask(page, board, 'Use default', 'Use the default executor for a second task')
     await second.getByRole('button', { name: 'Start run' }).click()
@@ -187,6 +198,7 @@ export function verifyExecutorPreference(url, cookie, directory, unavailable, ch
     assert.equal(await start.getByRole('checkbox', { name: 'Save this Codely conversation on this device' }).isChecked(), false)
     await start.getByRole('button', { name: 'Queue run' }).click()
     await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Use default' }).waitFor({ timeout: 60_000 })
+    return revised
   }, true, unavailable ? page => page.addInitScript(() => { localStorage.setItem('dsh.taskboard.defaultExecutor', JSON.stringify('codely')) }) : undefined)
 }
 
@@ -287,8 +299,8 @@ export function startStoppedNativeTask(url, cookie, executor, source, workspaceC
   }, false)
 }
 
-/** Open the revised Codely delivery and leave the acceptance decision with the operator. */
-export function inspectCodelyResubmission(url, cookie, deliveryName = /Revised native delivery/, stoppedRun) {
+/** Open the native delivery and optionally exercise the operator's acceptance action. */
+export function inspectNativeResubmission(url, cookie, deliveryName = /Revised native delivery/, { stoppedRun, accept = false, freshHost = false } = {}) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
     await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
@@ -306,9 +318,15 @@ export function inspectCodelyResubmission(url, cookie, deliveryName = /Revised n
     }
     await detail.getByRole('button', { name: deliveryName }).click()
     const review = page.getByRole('dialog', { name: 'Review delivery' })
-    await review.getByRole('button', { name: 'Accept delivery' }).waitFor()
+    const acceptButton = review.getByRole('button', { name: 'Accept delivery' })
+    await acceptButton.waitFor()
     await review.getByRole('button', { name: 'Return for changes' }).waitFor()
-  }, false)
+    if (accept) {
+      await acceptButton.click()
+      await review.waitFor({ state: 'detached' })
+      await board.getByRole('region', { name: 'Done', exact: true }).getByRole('button', { name: 'Native delivery task' }).waitFor()
+    }
+  }, freshHost)
 }
 
 /** Inspect the native submission’s file inventory and patch without recording a decision. */

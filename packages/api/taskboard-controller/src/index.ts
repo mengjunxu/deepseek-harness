@@ -20,7 +20,7 @@ import { TeamAccounts, requireEditor, type MemberProof } from './team.ts'
 import { teamRoute } from './team-http.ts'
 import { RunDispatch } from './dispatch.ts'
 import { TaskboardBackup } from './backup.ts'
-import { verifyRestoredSession, savedTaskInput } from './session-recovery.ts'
+import { verifyPriorSession, savedTaskInput } from './session-recovery.ts'
 import { RunInteractions, interactionReply } from './interactions.ts'
 import { assessCoverage, type CoverageReviewConfig } from './model-review.ts'
 import { checkRelations } from './relations.ts'
@@ -392,7 +392,7 @@ export default class TaskboardController extends TypertRemoteService {
               if (!prior.codelyCheckpoint || !prior.admission.authorization?.retainCodelyHistory) throw new Error('missing retained Codely history')
               resumeCodelyHistory = prior.codelyCheckpoint
             }
-            await verifyRestoredSession(prior, this.lifetime.signal)
+            await verifyPriorSession(prior, this.lifetime.signal)
           }
           return {
             cwd: session.workspace, dshHome: session.home, provider: config.provider, model: config.model,
@@ -548,7 +548,7 @@ export default class TaskboardController extends TypertRemoteService {
       if (prior?.sdkPatchDigest !== undefined && prior.sdkPatchDigest !== patchDigest) {
         throw new Error('SDK patch contents changed. Start a fresh Run with the current configuration.')
       }
-      if (previous) await verifyRestoredSession(previous, this.lifetime.signal)
+      if (previous) await verifyPriorSession(previous, this.lifetime.signal)
       const plan = prior && confirmation
         ? await this.continuedWorkspace(prior.workspace, confirmation)
         : await this.planWorkspace(projectId, runId, confirmation)

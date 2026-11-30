@@ -8,8 +8,10 @@ import { currentSessionMessageProjections } from '@deepseek-ai/dsh-session-forma
 import { Context, Service } from '@deepseek-ai/cordis'
 import {
   Session,
+  SessionLogOffset,
   SessionSeq,
   snapshotSessionEvent,
+  type OptionalSessionSeq,
   type SessionId,
   type SessionSeq as SessionSeqType,
 } from '@deepseek-ai/dsh-session'
@@ -302,18 +304,26 @@ export abstract class SessionQueryEngine extends Service {
   }
 
   /**
-   * Read one session's complete current model surface from one corpus observation.
+   * Read the ordered surface events at the current or a recorded log position.
    * @param sessionId - live-preferred session id to read.
-   * @returns cloned header, current surface, and the last sequence number included in the raw-log capture.
-   * @throws when source resolution fails or the session surface is invalid.
+   * @param throughSeq - inclusive event position, null for an empty prefix, or omitted for the latest position.
+   * @returns cloned header, folded surface events, and the last sequence included in the capture.
+   * @throws when the source, requested event, or valid surface cannot be read.
    */
-  async readSurface(sessionId: SessionId): Promise<SessionSurfaceSnapshot> {
+  async readSurface(sessionId: SessionId, throughSeq?: OptionalSessionSeq): Promise<SessionSurfaceSnapshot> {
     const loaded = await this._corpus.load(sessionId)
+    if (throughSeq !== undefined && throughSeq !== null && loaded.events[throughSeq]?.seq !== throughSeq) {
+      throw new SessionQueryError(
+        `session "${sessionId}" has no event at seq ${throughSeq}`,
+        'SESSION_QUERY_EVENT_NOT_FOUND',
+      )
+    }
+    const events = throughSeq === undefined ? loaded.events : loaded.events.slice(0, throughSeq === null ? 0 : throughSeq + 1)
     return {
       session: structuredClone(loaded.header),
-      inheritedEventCount: loaded.inheritedEventCount,
-      capturedThroughSeq: loaded.events.at(-1)?.seq ?? null,
-      events: tracing.currentSurfaceEvents(sessionId, loaded.events),
+      inheritedEventCount: SessionLogOffset(Math.min(loaded.inheritedEventCount, events.length)),
+      capturedThroughSeq: events.at(-1)?.seq ?? null,
+      events: tracing.currentSurfaceEvents(sessionId, events),
     }
   }
 

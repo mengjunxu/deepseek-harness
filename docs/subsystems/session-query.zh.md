@@ -42,15 +42,15 @@ interface SessionLogSnapshot {
 ```
 
 ```ts type-equiv
-/** One atomic live-preferred observation of a session's current model surface. */
+/** One atomic live-preferred observation of the surface at an inclusive log position. */
 interface SessionSurfaceSnapshot {
   /** Cloned session header selected from the same corpus observation as `events`. */
   session: SessionHeader
-  /** Exact number of fork-inherited events in the observed log. */
+  /** Exact number of fork-inherited events in the captured log prefix. */
   inheritedEventCount: SessionLogOffset
   /** Highest raw-log seq included in the observation, or `null` for an empty log. */
   capturedThroughSeq: OptionalSessionSeq
-  /** Cloned current surface events in model-history order. */
+  /** Cloned events active at the captured position, in model-history order. */
   events: SurfaceEvent[]
 }
 ```
@@ -469,12 +469,13 @@ async listEvents(sessionId: SessionId): Promise<SessionEventRecord[]>
 async filterEvents( sessionId: SessionId, filters: readonly SessionEventResultFilter[], ): Promise<SessionEventSearchDocument[]>
 
 /**
- * Read one session's complete current model surface from one corpus observation.
+ * Read the ordered surface events at the current or a recorded log position.
  * @param sessionId - live-preferred session id to read.
- * @returns cloned header, current surface, and the last sequence number included in the raw-log capture.
- * @throws when source resolution fails or the session surface is invalid.
+ * @param throughSeq - inclusive event position, null for an empty prefix, or omitted for the latest position.
+ * @returns cloned header, folded surface events, and the last sequence included in the capture.
+ * @throws when the source, requested event, or valid surface cannot be read.
  */
-async readSurface(sessionId: SessionId): Promise<SessionSurfaceSnapshot>
+async readSurface(sessionId: SessionId, throughSeq?: OptionalSessionSeq): Promise<SessionSurfaceSnapshot>
 
 /**
  * Trace known ancestry and descendants from one corpus observation.
@@ -503,7 +504,7 @@ async traceEvent(request: SessionEventTraceRequest, signal?: AbortSignal): Promi
 async readEvent(request: SessionEventReadRequest, signal?: AbortSignal): Promise<SessionEventWindow>
 ```
 
-Types: [SessionId](core.zh.md) · [SessionTitleSnapshot](session-title.zh.md)
+Types: [OptionalSessionSeq](session.zh.md) · [SessionId](core.zh.md) · [SessionTitleSnapshot](session-title.zh.md)
 
 Source: [`packages/session-query/session-query/src/index.ts`](../../packages/session-query/session-query/src/index.ts)
 <!-- END GENERATED cordis-surface -->

@@ -8,7 +8,7 @@ import type { TaskExecutions } from './execution.ts'
 import { createTaskRuntime, type TaskRuntimeOptions } from './runtime.ts'
 import type { RunStops } from './stop.ts'
 import type { RunInteractions } from './interactions.ts'
-import { inputReceipt, recoverSessionPosition, sessionInputStart, taskInput, turnOutcome } from './session-recovery.ts'
+import { InputTurnTrace, inputReceipt, recoverSessionPosition, sessionInputStart, taskInput } from './session-recovery.ts'
 import { RunProcessLock } from './process-lock.ts'
 import { hostToolRequest, taskDeliveryToolArgs, taskReadArgs, taskUpdateArgs } from './tool-protocol.ts'
 import type { CommandId } from './types.ts'
@@ -30,12 +30,12 @@ interface OwnedRuntime {
   processLock?: RunProcessLock
   detach?: () => void
   stopObserving?: () => Promise<void>
-  turnOutcome?: TurnOutcome
+  input?: { trace: InputTurnTrace; nextSeq: number; receipt?: string }
 }
 
 const acceptedInput = z.object({
   type: z.literal('agent/inbox/spliced'),
-  data: z.object({ inserted: z.array(z.unknown()) }),
+  data: z.object({ target: z.literal('next-turn'), inserted: z.array(z.unknown()) }),
 })
 
 function toolCommandId(owner: RuntimeBinding, callId: string): CommandId {
@@ -44,11 +44,6 @@ function toolCommandId(owner: RuntimeBinding, callId: string): CommandId {
 }
 
 const toolAction = { progress: 'run-progress', comment: 'commented', blocked: 'run-blocked' } as const
-const turnEnd = z.object({ data: z.object({ reason: z.object({
-  kind: z.enum(['completed', 'aborted', 'error', 'blocked', 'max-tokens']),
-  error: z.unknown().optional(),
-}) }) })
-
 async function storedReceipt(events: NotificationSubscription, input: string, timeoutMs: number): Promise<string | undefined> {
   const timer = setTimeout(() => { events.close() }, timeoutMs)
   try {
@@ -212,9 +207,12 @@ export class RunDispatch {
       }
       this.observe(runtime, owner, session.sessionId)
       stage = 'SDK input acknowledgement'
-      const receipt = await this.submit(owner, harness, session.sessionId, options.requestTimeoutMs)
+      const receipt = await this.submit(owner, runtime, session.sessionId, options.requestTimeoutMs)
       if (!receipt) await executions.launchUnconfirmed(owner, stage)
-      else if (runtime.turnOutcome) await this.finalize(owner, runtime.turnOutcome)
+      else if (runtime.input) {
+        runtime.input.receipt = receipt
+        await this.finalizeObservedInput(runtime, owner)
+      }
       return
     } catch {
       if (!harness) {
@@ -256,12 +254,17 @@ export class RunDispatch {
             await executions.observeSessionEvent(owner, sessionId, event.data).catch(() => {
               warn(`Taskboard Run ${owner.runId} could not save its Session event position`)
             })
-            if (event.data.type === 'turn/end') {
-              const end = turnEnd.safeParse(notification.params.event)
-              const outcome = end.success && turnOutcome(end.data.data.reason)
-              if (outcome) {
-                runtime.turnOutcome = outcome
-                await this.finalize(owner, outcome)
+            if (runtime.input && event.data.seq >= runtime.input.nextSeq) {
+              runtime.input.nextSeq = event.data.seq + 1
+              switch (event.data.type) {
+                case 'agent/inbox/spliced':
+                case 'turn/start':
+                  runtime.input.trace.observe(notification.params.event)
+                  break
+                case 'turn/end':
+                  runtime.input.trace.observe(notification.params.event)
+                  await this.finalizeObservedInput(runtime, owner)
+                  break
               }
             }
           }
@@ -293,6 +296,15 @@ export class RunDispatch {
         warn(`Taskboard Run ${owner.runId} could not save SDK request withdrawals during cleanup`)
       })
     }
+  }
+
+  private async finalizeObservedInput(runtime: OwnedRuntime, owner: RuntimeBinding): Promise<void> {
+    const input = runtime.input
+    if (input?.receipt === undefined) return
+    const outcome = input.trace.outcomeFor(input.receipt)
+    if (outcome === undefined) return
+    delete runtime.input
+    await this.finalize(owner, outcome)
   }
 
   private async finalize(owner: RuntimeBinding, outcome: TurnOutcome): Promise<void> {
@@ -337,10 +349,10 @@ export class RunDispatch {
     return { version }
   }
 
-  private async submit(owner: RuntimeBinding, harness: DeepSeekHarness, sessionId: TaskRun['admission']['session']['sessionId'],
+  private async submit(owner: RuntimeBinding, runtime: OwnedRuntime, sessionId: TaskRun['admission']['session']['sessionId'],
     requestTimeoutMs: number | undefined): Promise<string | null> {
     const { executions, signal } = this.options
-    const client = harness.client
+    const client = runtime.harness.client
     const inputStartSeq = await sessionInputStart(await executions.active(owner), signal)
     const events = client.subscribe(notification => notification.method === 'session.event' && notification.params.sessionId === sessionId)
     let messageId: string | undefined
@@ -349,6 +361,7 @@ export class RunDispatch {
       return await executions.submitInput(owner, async (saved) => {
         signal.throwIfAborted()
         input = taskInput(saved)
+        runtime.input = { trace: new InputTurnTrace(input), nextSeq: inputStartSeq }
         messageId = await client.prompt(sessionId, [{ type: 'text', text: input }])
         return messageId
       }, inputStartSeq)

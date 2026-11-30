@@ -72,7 +72,8 @@ it('reopens the confirmed Session and uses a new Session when changing workspace
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--resume'], { timeout: 100_000 })
   expect(JSON.parse(stdout)).toEqual({
-    continuedOriginalSession: true, distinctRuns: true, modelRequests: 3, freshMaterialsOnly: true, missingSessionRejected: true,
+    continuedOriginalSession: true, distinctRuns: true, modelRequests: 3, freshMaterialsOnly: true,
+    staleLocalSessionRejected: true, missingSessionRejected: true,
   })
 })
 
@@ -87,6 +88,12 @@ it.skipIf(process.platform !== 'darwin')('recovers the failed turn from its SDK 
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--failed-recovery'], { timeout: 100_000 })
   expect(JSON.parse(stdout)).toEqual({ failedInputRetained: true, freshRetryLinked: true, modelRequests: 2,
     recoveredFailure: { code: 'INVALID_REQUEST', status: 400 } })
+})
+
+it.skipIf(process.platform !== 'darwin')('settles the Run from the SDK turn that claimed its acknowledged input', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--live-turn-ownership'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({ earlierTurnIgnored: true, sdkFailure: { code: 'INVALID_REQUEST', status: 400 }, modelRequests: 2 })
 })
 
 it.skipIf(process.platform !== 'darwin')('keeps the lease until a detached SDK tool member exits on macOS', async () => {
