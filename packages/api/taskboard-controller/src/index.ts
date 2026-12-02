@@ -15,19 +15,21 @@ import { storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { LlmError } from '@deepseek-ai/dsh-llm'
 import { RunStops } from './stop.ts'
 import { TeamAccounts, requireEditor, type MemberProof } from './team.ts'
 import { teamRoute } from './team-http.ts'
 import { RunDispatch } from './dispatch.ts'
 import { TaskboardBackup } from './backup.ts'
-import { verifyPriorSession, savedTaskInput } from './session-recovery.ts'
+import { readPriorRunHistory, verifyPriorSession } from './session-recovery.ts'
+import { precedingCheckpoint, previewInput, retainRunHistory, runRequirements, savedTaskInput } from './run-input.ts'
 import { RunInteractions, interactionReply } from './interactions.ts'
 import { assessCoverage, type CoverageReviewConfig } from './model-review.ts'
 import { checkRelations } from './relations.ts'
 import { TaskExecutions } from './execution.ts'
 import {
   activityPageRequest, modelReviewCommand, command, commentCommand, queuedRunCommand, startCommand, stopCommand, createProjectCommand,
-  orderCommand, relationsCommand, requirementsCommand, taskboardDomain, type TaskRecord,
+  orderCommand, projectMemoryUpdate, relationsCommand, requirementsCommand, runPreviewRequest, taskboardDomain, type TaskRecord,
 } from './domain.ts'
 import type {
   ProjectMember, CreateMember, ChangeMember, TaskActivityCursor, TaskActivityPage,
@@ -36,7 +38,8 @@ import type {
   TaskInteractionReply, TaskOrderCommand, TaskPendingInteraction, TaskReceipt, TaskRequirements, TaskRequirementsCommand,
   ModelReviewAttempt, ModelReviewCommand, TaskReviewCommand, RunTaskSpec, TaskRunInputSnapshot,
   NativeTaskExecutor, TaskRunSummary, TaskStartCommand, TaskStartReceipt, TaskStopCommand, TaskView, WorkspaceInspection,
-  TaskboardCard, TaskboardExecutionRoute, TaskboardInbox, TaskboardRestore,
+  TaskboardCard, TaskboardExecutionRoute, TaskboardInbox, TaskboardProjectMemory, TaskboardRestore, TaskboardSdkRoute,
+  TaskRunInputPreview, TaskRunPreviewRequest,
 } from './types.ts'
 
 export { createTaskRuntime, type TaskRuntimeOptions } from './runtime.ts'
@@ -74,6 +77,8 @@ interface ExecutionConfig {
   provider: string
   /** Model configured in the SDK profile. */
   model: string
+  /** Maximum UTF-8 bytes for a single prepared SDK input when model metadata allows. */
+  contextInputMaxBytes?: number
   /** Launch the configured SDK route after a claim. */
   dispatch?: boolean
   /** Limit for the SDK input acknowledgement. */
@@ -84,6 +89,14 @@ interface ExecutionConfig {
   patches?: string[]
   /** Absolute SDK overlays registering the named native adapter for authorized Runs. */
   nativeExecutors?: Partial<Record<NativeTaskExecutor, string>>
+}
+
+type ResolvedExecutionConfig = ExecutionConfig & { contextInputMaxBytes: number }
+
+function selectProjectMemory(memory: TaskboardProjectMemory | undefined, revision: number | undefined): TaskboardProjectMemory | undefined {
+  if (revision === undefined) return undefined
+  if (!memory?.text || memory.revision !== revision) throw new Error('project memory changed. Reopen the Run confirmation.')
+  return memory
 }
 
 function executorPatches(config: ExecutionConfig, executor: 'dsh-sdk' | NativeTaskExecutor): string[] | undefined {
@@ -133,7 +146,7 @@ export default class TaskboardController extends TypertRemoteService {
     maxParallelRuns: number
     memberRequestMaxBytes: number
     stopTimeoutMs: number
-    execution?: ExecutionConfig | undefined
+    execution?: ResolvedExecutionConfig | undefined
     review?: CoverageReviewConfig | undefined
   }> = z.object({
     worktreeRoot: z.string().required(),
@@ -152,6 +165,7 @@ export default class TaskboardController extends TypertRemoteService {
       sessionRoot: z.string().min(1).required(),
       provider: z.string().min(1).required(),
       model: z.string().min(1).required(),
+      contextInputMaxBytes: z.natural().min(1).max(16 * 1024 * 1024).default(64 * 1024),
       dispatch: z.boolean().default(false),
       requestTimeoutMs: z.natural().min(1).max(2_147_483_647).default(30_000),
       env: z.dict(z.string()).default({}),
@@ -170,7 +184,7 @@ export default class TaskboardController extends TypertRemoteService {
   private readonly stopTimeoutMs: number
   private readonly reviewsInFlight = new Set<Promise<ModelReviewAttempt>>()
   private readonly reviewConfig: CoverageReviewConfig | undefined
-  private readonly executionConfig: ExecutionConfig | undefined
+  private readonly executionConfig: ResolvedExecutionConfig | undefined
   private dispatch: RunDispatch | undefined
   private interactions!: RunInteractions
   private domain!: Domain<typeof taskboardDomain>
@@ -200,9 +214,13 @@ export default class TaskboardController extends TypertRemoteService {
   }
 
   private project(id: ProjectId): TaskboardProject {
+    return this.projectEntry(id).project
+  }
+
+  private projectEntry(id: ProjectId) {
     const project = this.domain.table('projects').get(id)
     if (!project) throw new Error('unknown project')
-    return project.project
+    return project
   }
 
   /**
@@ -263,11 +281,14 @@ export default class TaskboardController extends TypertRemoteService {
   @Remote
   runTaskSpec(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): RunTaskSpec {
     const run = this.inputRun(projectId, taskId, runId)
-    const { workspace, model, session } = run.admission
+    const { workspace, model, session, confirmedInput } = run.admission
+    const input = savedTaskInput(run)
     return structuredClone({ format: 'dsh-task-spec', version: 1, projectId, taskId, runId, revision: run.taskRevision,
       workspace, ...(run.admission.projectScript && { projectScript: run.admission.projectScript }),
       route: model ? { provider: session.provider, model } : null, authorization: runAuthorization(run) ?? null,
-      previousCheckpoint: run.previousCheckpoint ?? null, input: savedTaskInput(run) })
+      previousCheckpoint: run.previousCheckpoint ?? null,
+      ...(confirmedInput && { inputBudget: { inputBytes: Buffer.byteLength(JSON.stringify(input)), maxBytes: confirmedInput.maxBytes } }),
+      input })
   }
 
   private inputRun(projectId: ProjectId, taskId: TaskId, runId: TaskRunId) {
@@ -498,6 +519,98 @@ export default class TaskboardController extends TypertRemoteService {
   }
 
   /**
+   * Replace the project’s operator-written context using the last observed revision.
+   * @param projectId - project whose memory is being edited.
+   * @param expectedRevision - observed revision, or zero for a project without memory.
+   * @param text - new content, or an empty value to clear it.
+   * @returns the committed memory revision and text.
+   */
+  @Remote
+  setProjectMemory(projectId: ProjectId, expectedRevision: number, text: string): Promise<TaskboardProjectMemory> {
+    const request = projectMemoryUpdate.parse({ projectId, expectedRevision, text })
+    return this.domain.transaction((tx) => {
+      const entry = tx.get('projects', request.projectId)
+      if (!entry) throw new Error('unknown project')
+      const current = entry.projectMemory ?? { revision: 0, text: '' }
+      if (current.revision === request.expectedRevision + 1 && current.text === request.text) return current
+      if (current.revision !== request.expectedRevision) throw new Error('project memory version conflict')
+      if (current.text === request.text) return current
+      const projectMemory = { revision: current.revision + 1, text: request.text }
+      tx.set('projects', request.projectId, { ...entry, projectMemory })
+      return projectMemory
+    })
+  }
+
+  private confirmedExecution(project: TaskboardProject, expected: TaskboardSdkRoute | undefined): ResolvedExecutionConfig {
+    const config = this.executionConfig
+    if (!config || (project.configurationRef && project.configurationRef !== config.reference)) {
+      throw new Error('Taskboard execution configuration is unavailable for this project')
+    }
+    if (expected && (expected.provider !== config.provider || expected.model !== config.model)) {
+      throw new Error('SDK provider or model changed. Reopen the Run confirmation.')
+    }
+    return config
+  }
+
+  private async inputBudget({ provider, model, contextInputMaxBytes }: ResolvedExecutionConfig): Promise<number> {
+    try {
+      const info = await this.ctx.get('llm')?.resolveModelInfo(provider, model, this.lifetime.signal)
+      // One quarter of the window at a sizing estimate of four bytes per token.
+      return Math.min(contextInputMaxBytes, info?.context?.contextWindow ?? contextInputMaxBytes)
+    } catch (error) {
+      if (!(error instanceof LlmError) || error.code !== 'NO_ADAPTER') throw error
+      return contextInputMaxBytes
+    }
+  }
+
+  private previewTask({ projectId, taskId, expectedVersion, previousRun }: Pick<TaskRunPreviewRequest,
+    'projectId' | 'taskId' | 'expectedVersion' | 'previousRun'>): TaskRecord {
+    const record = this.domain.table('tasks').get(taskId)
+    if (!record || record.task.projectId !== projectId) throw new Error('task outside project')
+    if (record.task.version !== expectedVersion) throw new Error('task version conflict')
+    if (record.latestRun !== previousRun) throw new Error('previous run does not match task')
+    return record
+  }
+
+  private previewInput(record: TaskRecord, admission: Pick<TaskStartCommand, 'materials'> & { projectMemory?: TaskboardProjectMemory | undefined }) {
+    const review = record.lastReview ? this.domain.table('reviews').get(record.lastReview) : undefined
+    return savedTaskInput({ input: runRequirements(record, review), admission })
+  }
+
+  private async includeRunHistory(previous: ReturnType<TaskboardController['priorRun']>, config: ExecutionConfig,
+    input: TaskRunInputSnapshot, maxBytes: number) {
+    const { sessionId, home } = previous.admission.session
+    if (home !== join(config.sessionRoot, sessionId)) throw new Error('previous Run Session is outside the configured storage')
+    const source = await readPriorRunHistory(previous, this.lifetime.signal)
+    return retainRunHistory(input, source, previous.admission.runId, maxBytes)
+  }
+
+  /**
+   * Prepare the exact new SDK message without queuing or opening a Session.
+   * @param request - task version, route, predecessor and explicitly selected text.
+   * @returns the input, recovery point, budget and confirmation digest when the message fits.
+   */
+  @Remote
+  async previewRunInput(request: TaskRunPreviewRequest): Promise<TaskRunInputPreview> {
+    const parsed = runPreviewRequest.parse(request)
+    const { projectId, taskId, previousRun, materials, mode, confirmedRoute,
+      confirmedProjectMemoryRevision, includePreviousHistory } = parsed
+    if ((mode === 'resume' || includePreviousHistory) && !previousRun) throw new Error('previous run does not match task')
+    if (includePreviousHistory && mode !== 'fresh') throw new Error('previous history requires a fresh SDK Session')
+    const config = this.confirmedExecution(this.project(projectId), confirmedRoute)
+    const maxBytes = await this.inputBudget(config)
+    const record = this.previewTask(parsed)
+    const previous = previousRun ? this.priorRun(projectId, taskId, previousRun) : null
+    const deliveryId = record.deliveryIds.at(-1)
+    const delivery = deliveryId ? this.domain.table('deliveries').get(deliveryId) : undefined
+    const checkpoint = previous ? precedingCheckpoint(previous, delivery) : null
+    const projectMemory = selectProjectMemory(this.projectEntry(projectId).projectMemory, confirmedProjectMemoryRevision)
+    const input = this.previewInput(record, { materials, projectMemory })
+    const history = includePreviousHistory && previous ? await this.includeRunHistory(previous, config, input, maxBytes) : undefined
+    return previewInput(parsed, mode, config, { ...input, ...(history && { previousHistory: history }) }, checkpoint, maxBytes)
+  }
+
+  /**
    * Queue a confirmed task snapshot and a Host-selected SDK route, with an explicit Session continuation option.
    * @param request - operator command, directory selection and explicit materials.
    * @returns the original queue receipt and Run ID on equivalent replays.
@@ -511,15 +624,20 @@ export default class TaskboardController extends TypertRemoteService {
     }
     const runId = brandString<TaskRunId>(commandId)
     const receipt = await this.executions.enqueueOperator(parsed, runId, async () => {
-      const project = this.project(projectId)
-      const config = this.executionConfig
-      if (!config || (project.configurationRef && project.configurationRef !== config.reference)) {
-        throw new Error('Taskboard execution configuration is unavailable for this project')
-      }
-      if (!isDeepStrictEqual(project.projectScript, parsed.confirmedScript)) throw new Error('project script differs from the Run confirmation')
+      const entry = this.projectEntry(projectId)
+      const { project } = entry
+      const projectMemory = selectProjectMemory(entry.projectMemory, parsed.confirmedProjectMemoryRevision)
       const expected = parsed.confirmedRoute
-      if (expected && (expected.provider !== config.provider || expected.model !== config.model)) {
-        throw new Error('SDK provider or model changed. Reopen the Run confirmation.')
+      const config = this.confirmedExecution(project, expected)
+      if (!isDeepStrictEqual(project.projectScript, parsed.confirmedScript)) throw new Error('project script differs from the Run confirmation')
+      if (parsed.confirmedInput && (parsed.nativeExecutor || !expected)) throw new Error('input confirmation requires an explicit SDK model route')
+      const confirmedInput = parsed.confirmedInput && { digest: parsed.confirmedInput, maxBytes: await this.inputBudget(config) }
+      let previousHistory
+      if (parsed.includePreviousHistory) {
+        if (!confirmedInput || !previousRun || mode !== 'fresh') throw new Error('previous history requires a confirmed fresh SDK Run')
+        const input = this.previewInput(this.previewTask(parsed), { materials, projectMemory })
+        const source = this.priorRun(projectId, taskId, previousRun)
+        previousHistory = await this.includeRunHistory(source, config, input, confirmedInput.maxBytes)
       }
       if (parsed.retainCodelyHistory && parsed.nativeExecutor !== 'codely') throw new Error('history retention requires Codely')
       const retain = parsed.persistNativeThread || parsed.retainCodelyHistory
@@ -557,6 +675,7 @@ export default class TaskboardController extends TypertRemoteService {
         projectId, taskId, commandId, expectedVersion, previousRun, runId, runtimeId: randomUUID(),
         ...(parsed.whenReady && { whenReady: parsed.whenReady }), mode, configurationRef: config.reference, model: config.model,
         ...(parsed.confirmedScript && { projectScript: parsed.confirmedScript }),
+        ...(projectMemory && { projectMemory }), ...(confirmedInput && { confirmedInput }), ...(previousHistory && { previousHistory }),
         authorization: { executor, routeSelection: expected ? 'operator-confirmed' : 'deployment-default',
           ...(parsed.retainCodelyHistory && { retainCodelyHistory: parsed.retainCodelyHistory }),
           ...(parsed.persistNativeThread && { persistNativeThread: parsed.persistNativeThread }) },
@@ -654,14 +773,15 @@ export default class TaskboardController extends TypertRemoteService {
    */
   @Remote
   executionRoute(projectId: ProjectId): TaskboardExecutionRoute {
-    const project = this.project(projectId)
+    const { project, projectMemory } = this.projectEntry(projectId)
+    const memory = projectMemory ? { projectMemory: structuredClone(projectMemory) } : {}
     const config = this.executionConfig
     if (!config || (project.configurationRef && project.configurationRef !== config.reference)) {
-      return { state: 'unconfigured', provider: null, model: null }
+      return { state: 'unconfigured', provider: null, model: null, ...memory }
     }
     const nativeExecutors = (['codex', 'codely'] as const).filter(executor => config.nativeExecutors?.[executor])
     return { ...(nativeExecutors.length > 0 && { nativeExecutors }), state: config.dispatch ? 'configured' : 'disabled', provider: config.provider, model: config.model,
-      ...(project.projectScript && { projectScript: project.projectScript }) }
+      ...(project.projectScript && { projectScript: project.projectScript }), ...memory }
   }
 
   /**

@@ -1,6 +1,7 @@
 /** Transactions joining the task, its execution, the active slot and human acceptance. */
 import { isDeepStrictEqual } from 'node:util'
-import { nextMilestone, runCriteria } from './milestones.ts'
+import { nextMilestone } from './milestones.ts'
+import { matchesInputConfirmation, precedingCheckpoint, runRequirements } from './run-input.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute, relative, sep } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -581,27 +582,23 @@ export class TaskExecutions {
       } else if (tx.get('sessions', sessionKey) || previous?.admission.session.sessionId === target.sessionId) {
         throw new Error('fresh session is already referenced')
       }
-      if (!isDeepStrictEqual(request.projectScript, tx.get('projects', request.projectId)?.project.projectScript) || (request.projectScript && !request.authorization)) {
+      const project = tx.get('projects', request.projectId)
+      if (!isDeepStrictEqual(request.projectScript, project?.project.projectScript) || (request.projectScript && !request.authorization)) {
         throw new Error('project script differs from the Run confirmation')
+      }
+      if (request.projectMemory && !isDeepStrictEqual(request.projectMemory, project?.projectMemory)) {
+        throw new Error('project memory changed. Reopen the Run confirmation.')
       }
       const latestDeliveryId = task.deliveryIds.at(-1)
       const delivery = previous && latestDeliveryId ? tx.get('deliveries', latestDeliveryId) : undefined
       const priorReview = task.lastReview ? tx.get('reviews', task.lastReview) : undefined
-      const milestone = task.task.workflow?.template === 'task.milestone.v1' ? nextMilestone(task.activity, task.task.revision) : undefined
       const run: SavedTaskRun = { admission: request, generation: null, admissionFingerprint: hash, taskRevision: task.task.revision,
-        ...previous && { previousCheckpoint: { runId: previous.admission.runId, sessionId: previous.admission.session.sessionId,
-          revision: previous.taskRevision, receipt: previous.receipt, lastEvent: previous.lastEvent ?? null,
-          delivery: delivery?.runId === previous.admission.runId
-            ? { id: delivery.id, version: delivery.version, snapshot: delivery.snapshot } : null } },
+        ...previous && { previousCheckpoint: precedingCheckpoint(previous, delivery) },
         ...(plan ? { workspacePlan: plan } : {}),
-        input: { title: task.task.title, description: task.task.description,
-          ...(task.task.constraints && { constraints: task.task.constraints }),
-          ...(task.task.riskLevel && { riskLevel: task.task.riskLevel }),
-          ...(task.task.workflow && { workflow: task.task.workflow }),
-          ...(milestone && { milestone }), acceptance: runCriteria(task.task, milestone),
-          reviewFeedback: priorReview?.verdict === 'return' ? priorReview.feedback : null },
+        input: runRequirements(task, priorReview),
         state: 'queued', control: 'normal', connection: 'disconnected', createdAt: new Date().toISOString(), receipt: null,
         endedAt: null, endReason: null, endFingerprint: null, interactions: [] }
+      if (!matchesInputConfirmation(run)) throw new Error('SDK input differs from the Run preview or exceeds its budget')
       task.activeRun = request.runId
       const receipt = activity(task, 'operator', 'run-requested', request.runId, hash, request.commandId)
       tx.set('sessions', sessionKey, request.taskId)

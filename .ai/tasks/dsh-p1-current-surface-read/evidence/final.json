@@ -1,0 +1,209 @@
+{
+  "fixture": "synthetic keyless Session with real user messages",
+  "runtime": "Node v26.5.0 macOS arm64",
+  "sessionQueryArtifactSha256": "9b6013c4776701e5278626e5c4c32afe0b2a1a613a2e344b787f35406f68117f",
+  "measurements": [
+    {
+      "events": 24,
+      "projectedTextBytes": 13554,
+      "outputSha256": "fb6b132d757f6ef9daee31c42396a074c34502b926b319c992a4a84e3a2f9040",
+      "promptSha256": "a08515cc99abbf2e4c27a69cc9061ad2c02dc434da9bf66cecbd24b27b18500b",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 24,
+        "retainedMessages": 24,
+        "omittedMessages": 0,
+        "omittedBytes": 0,
+        "truncated": false
+      },
+      "current": {
+        "ms": [
+          0.167,
+          0.099,
+          0.104,
+          0.11,
+          0.123,
+          0.096,
+          0.12,
+          0.122,
+          0.143,
+          0.106,
+          0.084
+        ],
+        "median": 0.11,
+        "retainedHeapDelta": 28392
+      },
+      "historical": {
+        "ms": [
+          0.144,
+          0.113,
+          0.086,
+          0.095,
+          0.123,
+          0.111,
+          0.107,
+          0.1,
+          0.113,
+          0.106,
+          0.1
+        ],
+        "median": 0.107,
+        "retainedHeapDelta": 51232
+      },
+      "preparation": {
+        "ms": [
+          0.296,
+          0.167,
+          0.162,
+          0.175,
+          0.171,
+          0.169,
+          0.156,
+          0.182,
+          0.174,
+          0.178,
+          0.167
+        ],
+        "median": 0.171,
+        "retainedHeapDelta": 79616
+      }
+    },
+    {
+      "events": 1800,
+      "projectedTextBytes": 1020390,
+      "outputSha256": "6711fc6faff41e3fcc7b745f4312efd9af1704370fe8f42191198128830df9a4",
+      "promptSha256": "b9c8fe0405a3483f31b4194b2ac0946bb9826a972f4b8a684a563fc1537954a6",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 1800,
+        "retainedMessages": 103,
+        "omittedMessages": 1697,
+        "omittedBytes": 962295,
+        "truncated": true
+      },
+      "current": {
+        "ms": [
+          5.235,
+          6.298,
+          5.631,
+          5.573,
+          4.929,
+          5.145,
+          5.317,
+          5.099,
+          5.513,
+          5.444,
+          5.685
+        ],
+        "median": 5.444,
+        "retainedHeapDelta": 1947112
+      },
+      "historical": {
+        "ms": [
+          0.378,
+          0.203,
+          0.186,
+          0.175,
+          0.174,
+          0.17,
+          0.19,
+          0.173,
+          0.172,
+          0.177,
+          0.168
+        ],
+        "median": 0.175,
+        "retainedHeapDelta": 11024
+      },
+      "preparation": {
+        "ms": [
+          8.151,
+          8.936,
+          8.67,
+          7.26,
+          7.809,
+          7.823,
+          7.523,
+          7.819,
+          7.425,
+          7.556,
+          7.711
+        ],
+        "median": 7.809,
+        "retainedHeapDelta": 208864
+      }
+    },
+    {
+      "events": 6000,
+      "projectedTextBytes": 3403890,
+      "outputSha256": "1f497d6eccbc5a9f4a8ed0b787519b057e4084a3c62d46efb12ef05c1050254d",
+      "promptSha256": "032caa8ba66fd0119a1c31d4548dfe191fd4037d835980de158a14b44cf03319",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 6000,
+        "retainedMessages": 103,
+        "omittedMessages": 5897,
+        "omittedBytes": 3345795,
+        "truncated": true
+      },
+      "current": {
+        "ms": [
+          17.509,
+          18.844,
+          18.91,
+          18.014,
+          18.815,
+          17.707,
+          17.017,
+          17.871,
+          18.003,
+          25.36,
+          18.394
+        ],
+        "median": 18.014,
+        "retainedHeapDelta": 6406328
+      },
+      "historical": {
+        "ms": [
+          0.359,
+          0.226,
+          0.187,
+          0.196,
+          0.177,
+          0.176,
+          0.186,
+          0.199,
+          0.198,
+          0.209,
+          0.188
+        ],
+        "median": 0.196,
+        "retainedHeapDelta": 16792
+      },
+      "preparation": {
+        "ms": [
+          27.454,
+          31.254,
+          32.098,
+          26.445,
+          26.458,
+          27.825,
+          26.057,
+          27.035,
+          28.082,
+          25.677,
+          26.031
+        ],
+        "median": 27.035,
+        "retainedHeapDelta": 193712
+      }
+    }
+  ],
+  "sameProjectionAndPromptSha256PerCase": true,
+  "tests": {
+    "package": 222,
+    "browser": 6,
+    "keylessSnapshots": 2,
+    "documentationQuick": 20
+  }
+}

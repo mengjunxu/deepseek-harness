@@ -21,6 +21,18 @@ const identity = z.strictObject({
 })
 /** Material explicitly supplied by the operator for one Run. */
 export const selectedMaterial = z.strictObject({ reference: text, text: z.string() })
+/** Bounded operator-written context for a project. An empty value clears it. */
+export const projectMemoryText = z.string().trim()
+  .refine(value => Buffer.byteLength(value) <= 4096, 'project memory must be at most 4096 UTF-8 bytes')
+/** Exact revision used by a project editor or a confirmed Run. */
+export const projectMemoryRecord = z.strictObject({ revision: z.int().positive(), text: projectMemoryText })
+const previousHistoryRecord = z.strictObject({
+  notice: text, runId, sessionId: identity.shape.sessionId,
+  capturedThroughSeq: z.int().nonnegative().transform(SessionSeq),
+  formatVersion: z.int().nonnegative(), replaceGeneration: z.int().nonnegative(),
+  omittedMessages: z.int().nonnegative(), omittedBytes: z.int().nonnegative(),
+  conversation: z.array(z.strictObject({ role: z.enum(['user', 'assistant']), text: z.string() })).min(1),
+})
 const workspace = z.strictObject({ directory: text, branch: text.nullable(), baseline: text.nullable() })
 /** Filesystem observations shown to and confirmed by the operator. */
 export const workspaceInspection = z.strictObject({
@@ -54,6 +66,9 @@ export const admission = z.strictObject({
   runId, projectId, taskId, commandId, expectedVersion: positive, previousRun: runId.nullable(),
   mode: z.enum(['fresh', 'resume']), session: identity, workspace, configurationRef: text, model: text.optional(),
   materials: z.array(selectedMaterial),
+  projectMemory: projectMemoryRecord.optional(),
+  confirmedInput: z.strictObject({ digest, maxBytes: positive }).optional(),
+  previousHistory: previousHistoryRecord.optional(),
   projectScript: projectScript.optional(), sdkPatchDigest: digest.optional(), whenReady: z.literal(true).optional(),
   runtimeId: z.uuid(), feedback: z.array(text),
   authorization: z.strictObject({
@@ -63,6 +78,12 @@ export const admission = z.strictObject({
     retainCodelyHistory: z.literal(true).optional(),
   }).optional(),
 }).refine(record => !record.authorization?.persistNativeThread || record.authorization.executor === 'codex', 'thread retention requires Codex')
+  .refine(record => !record.projectMemory || (record.projectMemory.text.length > 0 && !!record.authorization),
+    'project memory requires a nonempty snapshot and Run authorization')
+  .refine(record => !record.confirmedInput || (record.authorization?.executor === 'dsh-sdk' && record.model !== undefined),
+    'input confirmation requires an SDK model route')
+  .refine(record => !record.previousHistory || (record.mode === 'fresh' && !!record.confirmedInput
+    && record.previousRun === record.previousHistory.runId), 'previous history requires a confirmed fresh SDK Run')
   .refine(record => !record.authorization?.retainCodelyHistory || record.authorization.executor === 'codely', 'history retention requires Codely')
   .refine(record => !record.authorization || record.authorization.executor === 'dsh-sdk'
   || ((record.mode === 'fresh' || ((record.authorization.persistNativeThread || record.authorization.retainCodelyHistory) && record.previousRun !== null)) && record.model !== undefined && record.sdkPatchDigest !== undefined && record.authorization.routeSelection === 'operator-confirmed'),

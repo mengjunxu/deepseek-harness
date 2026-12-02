@@ -42,7 +42,9 @@ Use `ctx.sessionQuery` from application code when you need to read or search ses
 | `traceEvent(request)` | One event's positional replacements and cited source-event relationships |
 | `searchSessions(request)` / `searchEvents(request)` | Full-text search pages, implemented by the mounted backend |
 
-Body-free records expose only `SessionHeader.isSeeded`. Reads that return event bodies (`readSession`, `readSurface`, `readEvent`) and retained `SessionObservation` values also carry the exact `inheritedEventCount`, so callers can distinguish inherited and owned events. To reconstruct the surface from a saved `capturedThroughSeq`, pass it as `throughSeq`. A missing event fails with `SESSION_QUERY_EVENT_NOT_FOUND`. A null position represents the empty prefix.
+Body-free records expose only `SessionHeader.isSeeded`. Reads that return event bodies (`readSession`, `readSurface`, `readEvent`) and retained `SessionObservation` values also carry the exact `inheritedEventCount`, so callers can distinguish inherited and owned events. To reconstruct the surface from a saved `capturedThroughSeq`, pass it as `throughSeq`. A missing event fails with `SESSION_QUERY_EVENT_NOT_FOUND`. A null position represents the empty prefix. The same observation counts positional replacements and returns the most recent logged `request/context` event in that prefix. An older log without one has `lastRequestContext: null`.
+
+Call `currentSurface(id, events)` to fold a previously verified, zero-based log prefix from a caller-owned store. It returns detached events and their replacement generation with the same surface validation as `readSurface`. The caller verifies the source identity and its captured position.
 
 ### Filters
 
@@ -112,7 +114,7 @@ The decision history lives in the [unified service decision](../../../.agents/no
 
 ### Reads and traces
 
-`readSession` replays the log through `Session.create` to reuse resume's validation. `readSurface`, `listEvents`, and `traceEvent` share one `foldSurface` pass that classifies events as `current`, `shadowed`, or `log-only` and validates zero-based contiguous seqs, surface-marker eligibility, and replacement or citation integrity; any violation fails with `SESSION_QUERY_INVALID_SURFACE`. Traces are one-shot: session lineage reads the corpus once and walks parents and descendant trees deterministically, and event traces follow positional replacers to the final node while keeping cited-source links non-transitive.
+`readSession` replays the log through `Session.create` to reuse resume's validation. `readSurface`, `listEvents`, and `traceEvent` use `foldSurface` to validate zero-based contiguous seqs, surface-marker eligibility, and replacement or citation integrity. Any violation fails with `SESSION_QUERY_INVALID_SURFACE`. `readSurface` copies the header and the folded surface events. `readEvent` copies the header and the requested event window. `listEvents` and `traceEvent` classify raw events as `current`, `shadowed`, or `log-only`. Traces are one-shot: session lineage reads the corpus once and walks parents and descendant trees deterministically, and event traces follow positional replacers to the final node while keeping cited-source links non-transitive.
 
 </details>
 
@@ -149,7 +151,7 @@ These limits define when this package is a poor fit or needs special operational
 
 - **No caller authorization** — this is trusted context-wide infrastructure; a model tool or UI must constrain which sessions its caller may inspect.
 - **No provider coordinator or fallback** — the service is abstract over search, so a composition must mount a concrete backend; there is no search-provider registry or fallback implementation.
-- **Exact reads replay whole logs** — `readSession`, `readSurface`, `filterEvents`, and event traces load the complete logical log. A positioned `readSurface` folds only the selected prefix, while other listed reads validate the whole log; `listSessions` stays lightweight.
+- **Exact reads replay whole logs** — `readSession`, `readSurface`, `filterEvents`, and event traces load the complete logical log. A positioned `readSurface` folds only the selected prefix. Cold sources still load the complete stored log; `listSessions` stays lightweight.
 - **Literal text scan, not full-text search** — the `text` filter scans extracted documents with a regular expression and does not rank; ranked search requires the mounted backend.
 
 <a id="dev-note"></a>

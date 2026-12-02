@@ -2362,7 +2362,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'async readSurface(sessionId: SessionId, throughSeq?: OptionalSessionSeq): Promise<SessionSurfaceSnapshot>',
         description: 'Read the ordered surface events at the current or a recorded log position.',
         parameters: [{ name: 'sessionId', description: 'live-preferred session id to read.' }, { name: 'throughSeq', description: 'inclusive event position, null for an empty prefix, or omitted for the latest position.' }],
-        returns: 'cloned header, folded surface events, and the last sequence included in the capture.',
+        returns: 'detached header, position, folded surface and recorded request context from the same log prefix.',
         throws: ['when the source, requested event, or valid surface cannot be read.'],
       },
       {
@@ -3195,6 +3195,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register a local project root selected by the operator.',
         parameters: [{ name: 'request', description: 'idempotent creation with its absolute directory and optional configuration.' }],
         returns: 'the canonical persisted project.',
+      },
+      {
+        signature: '@Remote setProjectMemory(projectId: ProjectId, expectedRevision: number, text: string): Promise<TaskboardProjectMemory>',
+        description: 'Replace the project’s operator-written context using the last observed revision.',
+        parameters: [{ name: 'projectId', description: 'project whose memory is being edited.' }, { name: 'expectedRevision', description: 'observed revision, or zero for a project without memory.' }, { name: 'text', description: 'new content, or an empty value to clear it.' }],
+        returns: 'the committed memory revision and text.',
+      },
+      {
+        signature: '@Remote async previewRunInput(request: TaskRunPreviewRequest): Promise<TaskRunInputPreview>',
+        description: 'Prepare the exact new SDK message without queuing or opening a Session.',
+        parameters: [{ name: 'request', description: 'task version, route, predecessor and explicitly selected text.' }],
+        returns: 'the input, recovery point, budget and confirmation digest when the message fits.',
       },
       {
         signature: '@Remote async startRun(request: TaskStartCommand): Promise<TaskStartReceipt>',
@@ -6805,7 +6817,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RunTaskSpec',
-    declaration: 'export interface RunTaskSpec {\n    projectScript?: ProjectScript | undefined;\n    format: \'dsh-task-spec\';\n    version: 1;\n    projectId: ProjectId;\n    taskId: TaskId;\n    runId: TaskRunId;\n    revision: number;\n    workspace: {\n        directory: string;\n        branch: string | null;\n        baseline: string | null;\n    };\n    route: TaskboardSdkRoute | null;\n    authorization: TaskRunAuthorization | null;\n    previousCheckpoint: TaskRunCheckpoint | null;\n    input: TaskRunInputSnapshot;\n}',
+    declaration: 'export interface RunTaskSpec {\n    projectScript?: ProjectScript | undefined;\n    format: \'dsh-task-spec\';\n    version: 1;\n    projectId: ProjectId;\n    taskId: TaskId;\n    runId: TaskRunId;\n    revision: number;\n    workspace: {\n        directory: string;\n        branch: string | null;\n        baseline: string | null;\n    };\n    route: TaskboardSdkRoute | null;\n    authorization: TaskRunAuthorization | null;\n    previousCheckpoint: TaskRunCheckpoint | null;\n    inputBudget?: {\n        inputBytes: number;\n        maxBytes: number;\n    };\n    input: TaskRunInputSnapshot;\n}',
   },
   {
     name: 'RuntimeBinding',
@@ -7421,7 +7433,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionSurfaceSnapshot',
-    declaration: 'export interface SessionSurfaceSnapshot {\n    session: SessionHeader;\n    inheritedEventCount: SessionLogOffset;\n    capturedThroughSeq: OptionalSessionSeq;\n    events: SurfaceEvent[];\n}',
+    declaration: 'export interface SessionSurfaceSnapshot {\n    session: SessionHeader;\n    inheritedEventCount: SessionLogOffset;\n    capturedThroughSeq: OptionalSessionSeq;\n    replaceGeneration: number;\n    lastRequestContext: SessionEvent<\'request/context\'> | null;\n    events: SurfaceEvent[];\n}',
   },
   {
     name: 'SessionTelemetryRecord',
@@ -7981,7 +7993,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskboardExecutionRoute',
-    declaration: 'export interface TaskboardExecutionRoute {\n    nativeExecutors?: NativeTaskExecutor[] | undefined;\n    projectScript?: ProjectScript | undefined;\n    state: \'unconfigured\' | \'disabled\' | \'configured\';\n    provider: string | null;\n    model: string | null;\n}',
+    declaration: 'export interface TaskboardExecutionRoute {\n    nativeExecutors?: NativeTaskExecutor[] | undefined;\n    projectScript?: ProjectScript | undefined;\n    projectMemory?: TaskboardProjectMemory | undefined;\n    state: \'unconfigured\' | \'disabled\' | \'configured\';\n    provider: string | null;\n    model: string | null;\n}',
   },
   {
     name: 'TaskboardInbox',
@@ -7990,6 +8002,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TaskboardProject',
     declaration: 'export interface TaskboardProject {\n    id: ProjectId;\n    title: string;\n    root: string;\n    baselineBranch?: string | undefined;\n    checkTrackedDiff?: boolean | undefined;\n    projectScript?: ProjectScript | undefined;\n    configurationRef?: string | undefined;\n}',
+  },
+  {
+    name: 'TaskboardProjectMemory',
+    declaration: 'export interface TaskboardProjectMemory {\n    revision: number;\n    text: string;\n}',
   },
   {
     name: 'TaskboardRestore',
@@ -8092,12 +8108,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TaskRunCheckpoint {\n    delivery?: Pick<DeliverySummary, \'id\' | \'version\' | \'snapshot\'> | null | undefined;\n    runId: TaskRunId;\n    sessionId: SessionId;\n    revision: number;\n    receipt: string | null;\n    lastEvent: RunSessionEvent | null;\n}',
   },
   {
+    name: 'TaskRunHistoryExcerpt',
+    declaration: 'export interface TaskRunHistoryExcerpt {\n    notice: string;\n    runId: TaskRunId;\n    sessionId: SessionId;\n    capturedThroughSeq: SessionSeq;\n    formatVersion: number;\n    replaceGeneration: number;\n    omittedMessages: number;\n    omittedBytes: number;\n    conversation: {\n        role: \'user\' | \'assistant\';\n        text: string;\n    }[];\n}',
+  },
+  {
     name: 'TaskRunId',
     declaration: 'export type TaskRunId = Branded<\'TaskboardRunId\'>;',
   },
   {
+    name: 'TaskRunInputPreview',
+    declaration: 'export interface TaskRunInputPreview {\n    input: TaskRunInputSnapshot | null;\n    previousCheckpoint: TaskRunCheckpoint | null;\n    inputBytes: number;\n    maxBytes: number;\n    confirmation: string | null;\n}',
+  },
+  {
     name: 'TaskRunInputSnapshot',
-    declaration: 'export interface TaskRunInputSnapshot {\n    title: string;\n    description: string;\n    constraints?: string;\n    riskLevel?: TaskRiskLevel;\n    workflow?: TaskWorkflow;\n    milestone?: number;\n    acceptance: string[];\n    reviewFeedback: string | null;\n    materials: TaskInputMaterial[];\n}',
+    declaration: 'export interface TaskRunInputSnapshot {\n    title: string;\n    description: string;\n    constraints?: string;\n    riskLevel?: TaskRiskLevel;\n    workflow?: TaskWorkflow;\n    milestone?: number;\n    acceptance: string[];\n    reviewFeedback: string | null;\n    projectMemory?: TaskboardProjectMemory;\n    previousHistory?: TaskRunHistoryExcerpt;\n    materials: TaskInputMaterial[];\n}',
+  },
+  {
+    name: 'TaskRunPreviewRequest',
+    declaration: 'export type TaskRunPreviewRequest = Pick<TaskStartCommand, \'projectId\' | \'taskId\' | \'expectedVersion\' | \'confirmedProjectMemoryRevision\' | \'includePreviousHistory\' | \'mode\' | \'previousRun\' | \'materials\'> & {\n    confirmedRoute: TaskboardSdkRoute;\n};',
   },
   {
     name: 'TaskRunSummary',
@@ -8105,7 +8133,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskStartCommand',
-    declaration: 'export interface TaskStartCommand extends TaskCommand {\n    persistNativeThread?: true | undefined;\n    retainCodelyHistory?: true | undefined;\n    nativeExecutor?: NativeTaskExecutor | undefined;\n    confirmedRoute?: TaskboardSdkRoute | undefined;\n    confirmedScript?: ProjectScript | undefined;\n    whenReady?: true | undefined;\n    mode?: \'fresh\' | \'resume\';\n    previousRun: TaskRunId | null;\n    confirmation: WorkspaceInspection | null;\n    materials: TaskInputMaterial[];\n}',
+    declaration: 'export interface TaskStartCommand extends TaskCommand {\n    persistNativeThread?: true | undefined;\n    retainCodelyHistory?: true | undefined;\n    nativeExecutor?: NativeTaskExecutor | undefined;\n    confirmedRoute?: TaskboardSdkRoute | undefined;\n    confirmedScript?: ProjectScript | undefined;\n    confirmedProjectMemoryRevision?: number | undefined;\n    confirmedInput?: string | undefined;\n    includePreviousHistory?: true | undefined;\n    whenReady?: true | undefined;\n    mode?: \'fresh\' | \'resume\';\n    previousRun: TaskRunId | null;\n    confirmation: WorkspaceInspection | null;\n    materials: TaskInputMaterial[];\n}',
   },
   {
     name: 'TaskStartReceipt',

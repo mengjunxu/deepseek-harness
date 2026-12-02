@@ -12,7 +12,7 @@ import type { ReplayEntry } from '@deepseek-ai/dsh-llm-replay'
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
-  launchWebScaffold, parseSeedFixture, seedSession,
+  launchWebScaffold, parseSeedFixture, readPersistedEvents, seedSession,
   watchConsole, webSnapshotMode, selectedSessionFixture, type WebScaffold,
 } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot, writeComposerDraft } from './support.ts'
@@ -63,6 +63,7 @@ describe('web e2e: exact-boundary fork seeds branch closers and continues', () =
   let tripwire: ReturnType<typeof watchConsole>
   let childId: SessionId
   let forkAt: number
+  let sourceEvents: readonly SessionEvent[]
 
   beforeAll(async () => {
     replayDir = await mkdtemp(join(tmpdir(), 'dsh-fork-mid-turn-replay-'))
@@ -79,6 +80,7 @@ describe('web e2e: exact-boundary fork seeds branch closers and continues', () =
     if (firstCall === undefined) throw new Error('fork-mid-turn seed lacks a tool/call')
     forkAt = firstCall.seq
     await seedSession(scaffold, fixture, SEED_ID)
+    sourceEvents = await readPersistedEvents(scaffold, SessionId(SEED_ID))
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
@@ -164,6 +166,9 @@ describe('web e2e: exact-boundary fork seeds branch closers and continues', () =
     const live = child.snapshotEvents().filter(event => event.seq >= child.firstLiveSeq)
     expect(live.filter(event => event.type === 'turn/start').map(event => event.data.turn)).toEqual([2])
     expect(live.filter(event => event.type === 'request/header').map(event => event.data.reason)).toEqual(['resume'])
+    expect(live.filter(event => event.type === 'tool/call' || event.type === 'tool/result')).toEqual([])
+    expect(scaffold.ctx.sessions.get(SessionId(SEED_ID))).toBeUndefined()
+    expect(await readPersistedEvents(scaffold, SessionId(SEED_ID))).toEqual(sourceEvents)
     const reply = child.deriveMessages().at(-1)
     expect(reply?.role).toBe('assistant')
     expect(JSON.stringify(reply?.content)).toContain(DONE_MARKER)

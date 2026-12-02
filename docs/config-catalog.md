@@ -255,7 +255,7 @@ export interface SettingsControllerInternals {
 ## `@deepseek-ai/dsh-api-taskboard-controller`
 
 - `inject`: `subprocess` · `storageDomain` · `storageBackendServiceKey('sqlite')`
-- `source`: [`packages/api/taskboard-controller/src/index.ts:111`](../packages/api/taskboard-controller/src/index.ts)
+- `source`: [`packages/api/taskboard-controller/src/index.ts:124`](../packages/api/taskboard-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host worktree directory, Git command limits and optional Run configuration. */
@@ -301,6 +301,8 @@ interface ExecutionConfig {
   provider: string
   /** Model configured in the SDK profile. */
   model: string
+  /** Maximum UTF-8 bytes for a single prepared SDK input when model metadata allows. */
+  contextInputMaxBytes?: number
   /** Launch the configured SDK route after a claim. */
   dispatch?: boolean
   /** Limit for the SDK input acknowledgement. */

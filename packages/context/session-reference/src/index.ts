@@ -37,6 +37,8 @@ import type {
 import { formatSessionReferenceMention, parseSessionReferenceText } from './uri.ts'
 
 export type * from './types.ts'
+export { retainSessionConversation, type ReferenceRetentionStats } from './projection.ts'
+export { REFERENCE_WARNING } from './spill.ts'
 export type { Config, SessionReferenceErrorCode } from './config.ts'
 export {
   DEFAULT_CANDIDATE_LIMIT,

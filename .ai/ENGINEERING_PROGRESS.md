@@ -1,6 +1,46 @@
-# DSH ChatGPT 集成工程进度总结（截至 2026-12-01）
+# DSH ChatGPT 集成工程进度总结（截至 2026-12-02）
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
+
+## 2026-12-02 单机项目记忆与上下文
+
+P2-01 和 P2-02 的单机交付已完成。Chat 和工作台共用历史文本裁剪。启动新 SDK Session 时可选入上次 Run 的历史片段，和项目记忆、材料一起预览。当前模型预算限制新增输入，确认后的片段、来源位置和表层替换代次随 Run 保存。浏览器验收覆盖文件缺失、位置错配、预览后内容变化、目标模型变更和备份读回。[验收与交接](tasks/dsh-p2-project-context-completion/handoff.md)。
+
+下一项为 P2-03 工件、验证与交付引用。G2 参考机性能复测和 TBOARD-11 的跨设备恢复、远程节点验收等待设备。草稿 PR 暂缓。[主计划的工作台清单](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md#1210-taskboard-增量-checklist)。
+
+## 2026-12-02 项目记忆
+
+工作台可保存项目记忆，并在启动 Run 前预览和勾选当前版本。确认后保存的文本随正式 SDK 派发，在运行历史和备份恢复后仍可查看。事务拒绝已经过期的确认。浏览器专项覆盖未勾选时省略记忆、项目隔离和团队权限。[验收与交接](tasks/dsh-p2-project-memory/handoff.md)。
+
+## 2026-12-02 SDK Run 输入预览
+
+工作台在入队前显示新增 SDK 消息的字节数和目标模型预算，并可展开查看正文。前序检查点随确认保存。浏览器核对了超限拒绝、预览后材料被替换时拒绝、原 Session 续接、历史回读与备份恢复。[验收与交接](tasks/dsh-p2-run-context/handoff.md)。
+
+## 2026-12-01 单机完整链路复验
+
+macOS 本机构建的 40 项工作台端到端测试全部通过。当前产物四次独立安装，9 项覆盖交付、备份、SDK 续接和执行器接手的场景通过。沿用 TBOARD-09 的真实 OpenAI 编码证据。G2 参考机性能为待验项。[本机验收与后续范围](tasks/dsh-p1-single-machine-acceptance/handoff.md)。
+
+## 2026-12-01 压缩续接与人工验收复验
+
+SDK 遇到上下文溢出时压缩历史并重试，Host 重启后可再次授权续接，同时保留原 Run 的 TaskSpec 和回执。[独立安装与重启证据](tasks/dsh-p1-run-compaction-recovery/handoff.md)。等价的人工接受请求返回同一回执，第二个本机浏览器的交付窗口同步决定。[回执复验](tasks/dsh-p1-review-command-concurrency/handoff.md)与[双浏览器验收](tasks/dsh-p1-multi-browser-review/handoff.md)。
+
+最终 macOS 包集通过独立安装的续接、备份、审核和停止接手。OpenAI 配置使用环回 Responses 端点复验跨任务凭据共享及显式重试。[包集与场景](tasks/dsh-p1-workbench-packed-followup/handoff.md)与[配置复验](tasks/dsh-p1-workbench-openai-followup/handoff.md)。
+
+## 2026-12-01 历史上下文与分叉
+
+历史表层读取返回同一日志位置的模型配置观测和表层替换次数。6000 条合成消息的最新表层读取在去除重复复制后由 32.9 降至 18.0 毫秒，完整引用的输出摘要一致。七事件窗口为 13.4 → 0.054 毫秒，归一化结果一致。[事件窗口复测](tasks/dsh-p1-event-read-copies/handoff.md)。[读取复测](tasks/dsh-p1-current-surface-read/handoff.md)和[位置元数据](tasks/dsh-p1-context-position-metadata/handoff.md)。浏览器分叉不改动父会话日志，子会话不会重跑旧工具。[分叉验收](tasks/dsh-p1-fork-history-isolation/handoff.md)。
+
+## 2026-12-01 工作台 Run 的 Session 记录
+
+从当前或以往 Run 打开已保存的输入，可核对该次 Session、回执和最近事件。备份未包含原 Session 文件时，窗口注明该状态。已在真实 Web Host 验证历史输入、双向执行器接手、退回及再次人工验收。[验收和交接](tasks/dsh-p1-run-session-facts/handoff.md)。
+
+## 2026-12-01 长会话引用
+
+按序列化字节数淘汰旧消息，保留原有检查点、最新输入与遗漏统计。1800 条合成消息的完整本机引用准备中位数从 1.16 秒降为 12.7 毫秒，前后输出相同。[基线、复测与交接](tasks/dsh-p1-reference-preview-cost/handoff.md)。
+
+## 2026-12-01 独立安装包复验
+
+从当前分支构建的 macOS arm64 0.1.7-rc.2 包集完成四次独立 npm 安装，双向接手、默认执行器、旧确认拒绝、SDK 回执归属及业务备份恢复共 9 个场景通过。G2 参考机性能继续待验。[验收与包集指纹](tasks/dsh-p1-current-packed-acceptance/handoff.md)。
 
 ## 2026-12-01 实时 Run 结果归属
 

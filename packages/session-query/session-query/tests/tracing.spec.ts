@@ -511,13 +511,20 @@ describe('session event tracing', () => {
       .rejects.toThrow(expectCode('SESSION_QUERY_INVALID_SURFACE'))
   })
 
-  it('applies the same surface contract to listEvents', async () => {
+  it('validates the full surface for latest reads and only the prefix for a saved position', async () => {
     const durable = header('list-regression')
-    TracePersistence.reset([{ meta: durable, events: [appendEvent(0), appendEvent(1, [0, 0])] }])
+    const first = appendEvent(0)
+    TracePersistence.reset([{ meta: durable, events: [first, appendEvent(1, [0, 0])] }])
     const ctx = await queryContext()
     await ctx.plugin(TracePersistence)
 
     await expect(ctx.sessionQuery.listEvents(durable.id))
       .rejects.toThrow(expectCode('SESSION_QUERY_INVALID_SURFACE'))
+    await expect(ctx.sessionQuery.readSurface(durable.id))
+      .rejects.toThrow(expectCode('SESSION_QUERY_INVALID_SURFACE'))
+    await expect(ctx.sessionQuery.readSurface(durable.id, first.seq)).resolves.toMatchObject({
+      capturedThroughSeq: first.seq,
+      events: [first],
+    })
   })
 })

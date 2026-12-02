@@ -1,0 +1,143 @@
+{
+  "checkedAt": "2026-12-01T11:34:08+08:00",
+  "baseline": "baseline.json",
+  "pinnedThroughSeq": 63,
+  "fixture": "/tmp/dsh-current-packed.x5hgIpOJ/surface-read-bench.mjs",
+  "platform": "macOS arm64",
+  "filesSha256": {
+    "packages/session-query/session-query/src/corpus.ts": "4fd2752cb00d0e9733ac46ee4483ef95394ead7059c83f62282b1321411c2f70",
+    "packages/session-query/session-query/src/index.ts": "7c972721d491f7311378feddc0096e069c1e7fa3e52a978f6a37175f337fbef8"
+  },
+  "samples": [
+    {
+      "events": 1800,
+      "projectedTextBytes": 1020390,
+      "outputSha256": "6711fc6faff41e3fcc7b745f4312efd9af1704370fe8f42191198128830df9a4",
+      "promptSha256": "b9c8fe0405a3483f31b4194b2ac0946bb9826a972f4b8a684a563fc1537954a6",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 1800,
+        "retainedMessages": 103,
+        "omittedMessages": 1697,
+        "omittedBytes": 962295,
+        "truncated": true
+      },
+      "current": {
+        "ms": [
+          10.797,
+          10.4,
+          10.067,
+          10.677,
+          11.21,
+          9.58,
+          10.483,
+          10.883,
+          9.996,
+          10.122,
+          9.424
+        ],
+        "median": 10.4,
+        "retainedHeapDelta": 1956048
+      },
+      "historical": {
+        "ms": [
+          0.458,
+          0.327,
+          0.302,
+          0.324,
+          0.352,
+          0.325,
+          0.328,
+          0.324,
+          0.332,
+          0.326,
+          0.325
+        ],
+        "median": 0.326,
+        "retainedHeapDelta": 23248
+      },
+      "preparation": {
+        "ms": [
+          12.083,
+          12.625,
+          12.537,
+          12.416,
+          12.483,
+          12.074,
+          12.289,
+          11.59,
+          12.357,
+          11.861,
+          11.897
+        ],
+        "median": 12.289,
+        "retainedHeapDelta": 190832
+      }
+    },
+    {
+      "events": 6000,
+      "projectedTextBytes": 3403890,
+      "outputSha256": "1f497d6eccbc5a9f4a8ed0b787519b057e4084a3c62d46efb12ef05c1050254d",
+      "promptSha256": "032caa8ba66fd0119a1c31d4548dfe191fd4037d835980de158a14b44cf03319",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 6000,
+        "retainedMessages": 103,
+        "omittedMessages": 5897,
+        "omittedBytes": 3345795,
+        "truncated": true
+      },
+      "current": {
+        "ms": [
+          32.893,
+          32.125,
+          31.103,
+          32.106,
+          34.696,
+          32.288,
+          32.303,
+          32.252,
+          35.693,
+          31.393,
+          31.366
+        ],
+        "median": 32.252,
+        "retainedHeapDelta": 6414312
+      },
+      "historical": {
+        "ms": [
+          0.505,
+          0.369,
+          0.365,
+          0.355,
+          0.294,
+          0.364,
+          0.376,
+          0.33,
+          0.352,
+          0.33,
+          0.339
+        ],
+        "median": 0.355,
+        "retainedHeapDelta": 23744
+      },
+      "preparation": {
+        "ms": [
+          41.19,
+          41.234,
+          40.784,
+          42.102,
+          42.082,
+          39.967,
+          41.039,
+          42.077,
+          42.249,
+          41.13,
+          43.606
+        ],
+        "median": 41.234,
+        "retainedHeapDelta": 159680
+      }
+    }
+  ]
+}

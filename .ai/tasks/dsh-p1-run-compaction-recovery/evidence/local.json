@@ -1,0 +1,49 @@
+{
+  "checkedAt": "2026-12-01T12:05:58+08:00",
+  "platform": "macOS arm64",
+  "installedVersion": "0.1.7-rc.2",
+  "artifactManifestSha256": "ec3f7cd6077d0ebd9285126969dae4a5a1b09332b56aba08cb98df25b5f66b1f",
+  "fixtureSha256": {
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "4662c76eb8902d1881ead49a991f6efe6fb7842616a4dcc7b36aa4d4b99d1dc0",
+    "apps/web/tests/taskboard.e2e.ts": "f4635429041c7dbc3a1651060324f02953b6acc8017acc6325c8ab51b87b3966",
+    "scripts/release/verify-packed-install.ts": "f49114c083f45a69d9ab90ae143b011faef9f1c95d3dee12d3ebeeddb0487c25"
+  },
+  "webTests": 4,
+  "keylessSnapshots": 3,
+  "docQuick": 20,
+  "installedExitCode": 0,
+  "installedResults": [
+    {
+      "continuedOriginalSession": true,
+      "distinctRuns": true,
+      "modelRequests": 3,
+      "freshMaterialsOnly": true,
+      "staleLocalSessionRejected": true,
+      "missingSessionRejected": true
+    },
+    {
+      "continuedOriginalSession": true,
+      "distinctRuns": true,
+      "modelRequests": 6,
+      "freshMaterialsOnly": true,
+      "staleLocalSessionRejected": true,
+      "missingSessionRejected": true,
+      "contextOverflowRecovered": true,
+      "originalRunPreserved": true,
+      "continuedAfterRestart": true
+    },
+    {
+      "earlierTurnIgnored": true,
+      "sdkFailure": {
+        "code": "INVALID_REQUEST",
+        "status": 400
+      },
+      "modelRequests": 2
+    },
+    {
+      "rejectedIdenticalOldInput": true,
+      "interruptedWithoutReceipt": true,
+      "originallyAcceptedInputs": 1
+    }
+  ]
+}

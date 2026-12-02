@@ -1,0 +1,162 @@
+{
+  "runtime": "Node v26.5.0 macOS arm64",
+  "fixture": "synthetic user events, 11 warm samples per operation",
+  "sessionQueryArtifactSha256": "e276d3b5adbe4b242eff683341fc82c901cc0717b5134f80d24041f1458c3166",
+  "measurements": [
+    {
+      "events": 24,
+      "results": {
+        "window": {
+          "sha256": "fb155b24c25ec0fd0e0d0e3fc2ddf7709455207578e9b54eb533415b50110b9a",
+          "ms": [
+            0.204,
+            0.136,
+            0.127,
+            0.13,
+            0.113,
+            0.103,
+            0.092,
+            0.119,
+            0.13,
+            0.096,
+            0.129
+          ],
+          "median": 0.127,
+          "retainedHeapDelta": 3368
+        },
+        "records": {
+          "sha256": "11cf9a37b57690be420792ab8f0169070710b13e9ae21f6d58d20897bc968e3a",
+          "ms": [
+            0.161,
+            0.094,
+            0.102,
+            0.094,
+            0.078,
+            0.082,
+            0.076,
+            0.082,
+            0.091,
+            0.067,
+            0.064
+          ],
+          "median": 0.082,
+          "retainedHeapDelta": 12776
+        },
+        "filter": {
+          "sha256": "2e6a0a13a7469e147098a1a2c9dc6d9bb82958c42c168a83a9d8645703c7bb13",
+          "ms": [
+            0.136,
+            0.104,
+            0.103,
+            0.11,
+            0.094,
+            0.074,
+            0.079,
+            0.094,
+            0.094,
+            0.073,
+            0.075
+          ],
+          "median": 0.094,
+          "retainedHeapDelta": 57424
+        },
+        "trace": {
+          "sha256": "e73ad5e96ef2cd3ee38a75de47d88cd007bd9c15f0d5c473b6aa7d129613003d",
+          "ms": [
+            0.153,
+            0.112,
+            0.075,
+            0.081,
+            0.065,
+            0.068,
+            0.073,
+            0.067,
+            0.086,
+            0.066,
+            0.073
+          ],
+          "median": 0.073,
+          "retainedHeapDelta": 21104
+        }
+      }
+    },
+    {
+      "events": 6000,
+      "results": {
+        "window": {
+          "sha256": "157bfaa4ac8bcd8140f8191c2ad0c058d4db1df54dcfed0000a78ff0ff92d406",
+          "ms": [
+            13.577,
+            13.603,
+            14.089,
+            12.832,
+            14.337,
+            13.099,
+            13.489,
+            13.332,
+            12.714,
+            13.394,
+            12.996
+          ],
+          "median": 13.394,
+          "retainedHeapDelta": 26280
+        },
+        "records": {
+          "sha256": "aed4b95e55906d9d6c1ea5546da4af980435be4ffdc5e553e4f66fb4d1497bfe",
+          "ms": [
+            15.64,
+            15.565,
+            14.922,
+            16.152,
+            14.768,
+            14.955,
+            15.004,
+            15.597,
+            14.762,
+            14.846,
+            14.414
+          ],
+          "median": 14.955,
+          "retainedHeapDelta": 498264
+        },
+        "filter": {
+          "sha256": "ae703e798ffd092aef06bcbabc9d913eef9860d51916296237e6837fefd4129e",
+          "ms": [
+            16.702,
+            16.872,
+            16.419,
+            17.501,
+            16.396,
+            16.174,
+            15.614,
+            16.449,
+            17.186,
+            15.483,
+            16.057
+          ],
+          "median": 16.419,
+          "retainedHeapDelta": 4194984
+        },
+        "trace": {
+          "sha256": "ca41be1d05b47614780a51a9abaf1bacbffe15332b34dd04066da43da634070e",
+          "ms": [
+            14.825,
+            14.74,
+            14.628,
+            14.708,
+            15.384,
+            14.874,
+            15.066,
+            14.792,
+            14.873,
+            14.611,
+            14.9
+          ],
+          "median": 14.825,
+          "retainedHeapDelta": 16200
+        }
+      }
+    }
+  ],
+  "comparison": "Set fixture timestamps to zero and normalize generated message UUIDs before hashing."
+}

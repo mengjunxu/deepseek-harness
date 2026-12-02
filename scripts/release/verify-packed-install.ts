@@ -36,6 +36,7 @@ const taskboardScenarios = new Map<string, string[][]>([
   ['backup', [['--backup']]],
   ['openai', [['--openai-deployment']]],
   ['sdk-failure', [['--openai-deployment'], ['--failed-recovery']]],
+  ['sdk-session', [['--resume'], ['--resume-compacted'], ['--live-turn-ownership'], ['--host-crash-before-receipt']]],
   ['validation', [['--no-model-review'], ['--browser-run'], ['--script-scope']]],
   ['native-executors', nativeProbes('codex')],
   ['native-codely', nativeProbes('codely')],

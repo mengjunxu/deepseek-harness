@@ -552,7 +552,110 @@ export function restoreTaskboardBackup(url, cookie, archive) {
   })
 }
 
-export function verifyTaskboardRunPage(url, cookie, directory, noModelReview, coverageReview, customScript) {
+/** Select one project memory revision and start another Run without it. */
+export function verifyProjectMemoryPage(url, cookie, directory, notes, replaceMemory) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    const detail = await createTask(page, board, directory, 'Project memory fixture', 'Read the selected project context')
+    await board.getByRole('button', { name: 'Project memory', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: 'Project memory' })
+    await editor.getByRole('textbox', { name: 'Project context' }).fill(notes.first)
+    await editor.getByRole('button', { name: 'Save' }).click()
+    await editor.waitFor({ state: 'detached' })
+    const start = page.getByRole('dialog', { name: 'Start run' })
+    const include = start.getByRole('checkbox', { name: 'Include this project memory' })
+    const memory = start.getByText('Project memory · Revision 1', { exact: true })
+    const queue = start.getByRole('button', { name: 'Queue run' })
+    await detail.getByRole('button', { name: 'Start run' }).click()
+    await memory.click()
+    await expect(start.getByText(notes.first)).toBeVisible()
+    await expect(include).not.toBeChecked()
+    await include.check()
+    await replaceMemory()
+    await expect(start.getByRole('alert')).toHaveText(/Project memory changed/)
+    await expect(queue).toBeDisabled()
+    await start.getByRole('button', { name: 'Cancel' }).click()
+
+    await detail.getByRole('button', { name: 'Start run' }).click()
+    await start.getByText('Project memory · Revision 2', { exact: true }).click()
+    await expect(start.getByText(notes.second)).toBeVisible()
+    await include.check()
+    await queue.click()
+    await start.waitFor({ state: 'detached' })
+    await detail.getByText('Blocked', { exact: true }).waitFor()
+    await detail.getByRole('button', { name: 'Saved input' }).click()
+    const saved = page.getByRole('dialog', { name: 'Saved input' })
+    await saved.getByText('Project memory · Revision 2', { exact: true }).click()
+    await expect(saved.getByText(notes.second)).toBeVisible()
+    await saved.getByRole('button', { name: 'Close' }).click()
+
+    const other = await addTask(page, board, 'Memory omitted', 'Run without project context')
+    await other.getByRole('button', { name: 'Start run' }).click()
+    await expect(include).not.toBeChecked()
+    await queue.click()
+    await start.waitFor({ state: 'detached' })
+    await other.getByText('Blocked', { exact: true }).waitFor()
+  })
+}
+
+/** Replace an oversized file and preview the new message before starting or continuing a Run. */
+export function verifyRunContextPage(url, cookie, directory, materials, verifyOverBudget, verifyHistory) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    const detail = await createTask(page, board, directory, 'Budgeted context', 'Use the material confirmed for this run')
+    const start = page.getByRole('dialog', { name: 'Start run' })
+    const queue = start.getByRole('button', { name: 'Queue run' })
+    const preview = start.getByText(/^New SDK input · \d+ of 2048 bytes$/)
+    const select = material => start.locator('input[type=file]').setInputFiles({
+      name: material.reference, mimeType: 'text/plain', buffer: Buffer.from(material.text),
+    })
+    const finish = async () => {
+      await queue.click()
+      await start.waitFor({ state: 'detached' })
+      await detail.getByText('Blocked', { exact: true }).waitFor()
+    }
+    await detail.getByRole('button', { name: 'Start run' }).click()
+    await preview.waitFor()
+    await select(materials.oversized)
+    await expect(start.getByRole('alert')).toHaveText(/Remove some selected context/)
+    await expect(queue).toBeDisabled()
+    await verifyOverBudget()
+    await start.getByRole('button', { name: 'Clear selected files' }).click()
+    await expect(queue).toBeEnabled()
+    await select(materials.first)
+    await preview.click()
+    await start.getByText(materials.first.reference, { exact: true }).click()
+    await expect(start.getByText(materials.first.text, { exact: true })).toBeVisible()
+    await finish()
+
+    await detail.getByRole('button', { name: 'Move to To do' }).click()
+    await detail.getByRole('button', { name: 'Start run' }).click()
+    await start.getByRole('button', { name: 'Continue previous session' }).click()
+    await select(materials.second)
+    await start.getByText(/SDK also loads the original Session history/).waitFor()
+    await preview.click()
+    await start.getByText(materials.second.reference, { exact: true }).waitFor()
+    await finish()
+
+    await detail.getByRole('button', { name: 'Move to To do' }).click()
+    await detail.getByRole('button', { name: 'Start run' }).click()
+    const includeHistory = start.getByRole('checkbox', { name: 'Include text from the previous run' })
+    await expect(includeHistory).not.toBeChecked()
+    await select(materials.third)
+    await includeHistory.check()
+    await preview.click()
+    await start.getByText('Previous run history', { exact: true }).click()
+    await expect(start.getByText('Retain final historical finding', { exact: true })).toBeVisible()
+    await expect(start.getByText(/^Through event #\d+ · surface generation \d+$/)).toBeVisible()
+    await expect(start.getByText(/^[1-9]\d* messages and [1-9]\d* text bytes omitted$/)).toBeVisible()
+    await verifyHistory()
+    await finish()
+    await detail.getByRole('button', { name: 'Saved input' }).first().click()
+    const saved = page.getByRole('dialog', { name: 'Saved input' })
+    await saved.getByText('Previous run history', { exact: true }).click()
+    await expect(saved.getByText('Retain final historical finding', { exact: true })).toBeVisible()
+  })
+}
+
+export function verifyTaskboardRunPage(url, cookie, directory, noModelReview, coverageReview, customScript, readRun) {
   return withTaskboard(url, cookie, async (page, board) => {
     const title = 'Browser delivery task'
     const workflow = noModelReview ? { template: 'task.quick.v1' } : { template: 'task.standard.v1', steps: ['Read notes', 'Review changes'] }
@@ -586,6 +689,15 @@ export function verifyTaskboardRunPage(url, cookie, directory, noModelReview, co
     await detail.getByRole('button', { name: 'Saved input' }).click()
     const saved = page.getByRole('dialog', { name: 'Saved input', exact: true })
     await saved.getByText('Run the browser delivery fixture').waitFor()
+    const { projectId, taskId } = sent.postDataJSON().payload.args.request
+    const run = await readRun(projectId, taskId)
+    assert.ok(run.receipt)
+    assert.ok(run.lastEvent)
+    await expect(saved.locator('dt:text-is("Session ID") + dd')).toHaveText(run.sessionId)
+    await expect(saved.locator('dt:text-is("Input receipt") + dd')).toHaveText(run.receipt)
+    const lastEvent = saved.locator('dt:text-is("Last event") + dd')
+    await expect(lastEvent.locator('code')).toHaveText(`#${run.lastEvent.seq} · ${run.lastEvent.type}`)
+    await expect(lastEvent.locator('time')).toHaveAttribute('datetime', new Date(run.lastEvent.time).toISOString())
     await saved.locator('p', { hasText: 'Risk level · Low' }).waitFor()
     await saved.locator('p', { hasText: label }).waitFor()
     if (workflow.steps) assert.deepEqual(await saved.getByRole('list').filter({ hasText: 'Read notes' }).getByRole('listitem').allTextContents(), workflow.steps)
@@ -653,9 +765,30 @@ export function verifyTaskboardRunPage(url, cookie, directory, noModelReview, co
       assert.equal(await accept.isEnabled(), false)
       await review.getByRole('textbox', { name: 'Return feedback or reason for accepting this check' }).fill('Reviewed the failing build result')
     }
-    await accept.click()
-    await review.waitFor({ state: 'detached' })
-    await detail.getByText('Done', { exact: true }).waitFor()
+    const acceptDelivery = async () => {
+      await accept.click()
+      await review.waitFor({ state: 'detached' })
+      await detail.getByText('Done', { exact: true }).waitFor()
+    }
+    if (noModelReview || coverageReview || customScript) {
+      await acceptDelivery()
+    } else {
+      await withTaskboard(url, cookie, async (observer, otherBoard) => {
+        await otherBoard.getByRole('button', { name: 'Browser fixture', exact: true }).click()
+        await otherBoard.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: title }).click()
+        const otherDetail = otherBoard.getByRole('complementary', { name: title })
+        await otherDetail.getByRole('button', { name: /Updated the notes/ }).click()
+        const openReview = observer.getByRole('dialog', { name: 'Review delivery' })
+        await expect(openReview.getByRole('button', { name: 'Accept delivery' })).toBeVisible()
+        await acceptDelivery()
+        await expect(otherDetail.getByText('Done', { exact: true })).toBeVisible()
+        const decision = openReview.getByRole('region', { name: 'Human decision' })
+        await expect(decision.getByRole('heading', { name: 'Accepted delivery' })).toBeVisible()
+        await expect(decision.getByText('Reviewed the failing build result')).toBeVisible()
+        await expect(openReview.getByRole('button', { name: 'Accept delivery' })).toHaveCount(0)
+        await expect(openReview.getByRole('button', { name: 'Return for changes' })).toHaveCount(0)
+      }, false)
+    }
     assert.equal(await readFile(join(directory, 'notes.txt'), 'utf8'), 'reviewed browser work\n')
     if (noModelReview) {
       await detail.getByRole('button', { name: /Updated the notes/ }).click()
@@ -733,10 +866,10 @@ export function startFreshAfterRestore(url, cookie, previous, afterRejectedResum
       const facts = summary.locator('..')
       await expect(facts.locator('dt:text-is("Execution directory") + dd')).toHaveText(previous.workspace)
       await expect(facts.locator('dt:text-is("Executor")')).toHaveCount(0)
-      await dialog.getByText(previous.runId, { exact: true }).waitFor()
-      await dialog.getByText(previous.sessionId, { exact: true }).waitFor()
-      await dialog.getByText(previous.receipt, { exact: true }).waitFor()
-      await dialog.getByText(`#${previous.lastEvent.seq} · ${previous.lastEvent.type}`, { exact: true }).waitFor()
+      await facts.getByText(previous.runId, { exact: true }).waitFor()
+      await facts.getByText(previous.sessionId, { exact: true }).waitFor()
+      await facts.getByText(previous.receipt, { exact: true }).waitFor()
+      await facts.getByText(`#${previous.lastEvent.seq} · ${previous.lastEvent.type}`, { exact: true }).waitFor()
     }
     await checkPosition(start)
     await start.getByText('To continue this Session, restore its original files to the configured Session folder.').waitFor()
@@ -758,6 +891,13 @@ export function startFreshAfterRestore(url, cookie, previous, afterRejectedResum
     await saved.getByText('DSH SDK', { exact: true }).waitFor()
     await saved.getByText('Confirmed by the operator', { exact: true }).waitFor()
     await saved.getByText('Queue one run', { exact: true }).waitFor()
+    await saved.getByRole('button', { name: 'Close' }).click()
+    const history = detail.getByText('Previous runs', { exact: true })
+    await history.click()
+    await history.locator('..').getByRole('button', { name: 'Saved input', exact: true }).last().click()
+    await expect(saved.locator('dt:text-is("Session ID") + dd').first()).toHaveText(previous.sessionId)
+    await expect(saved.locator('dt:text-is("Input receipt") + dd').first()).toHaveText(previous.receipt)
+    await saved.getByText('This backup omitted the original Session files.', { exact: true }).waitFor()
   })
 }
 

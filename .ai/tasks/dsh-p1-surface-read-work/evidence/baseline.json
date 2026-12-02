@@ -1,0 +1,138 @@
+{
+  "checkedAt": "2026-12-01T11:30:27+08:00",
+  "pinnedThroughSeq": 63,
+  "node": "26.5.0",
+  "platform": "macOS arm64",
+  "samples": [
+    {
+      "events": 1800,
+      "projectedTextBytes": 1020390,
+      "outputSha256": "6711fc6faff41e3fcc7b745f4312efd9af1704370fe8f42191198128830df9a4",
+      "promptSha256": "b9c8fe0405a3483f31b4194b2ac0946bb9826a972f4b8a684a563fc1537954a6",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 1800,
+        "retainedMessages": 103,
+        "omittedMessages": 1697,
+        "omittedBytes": 962295,
+        "truncated": true
+      },
+      "current": {
+        "ms": [
+          10.836,
+          10.752,
+          10.305,
+          10.027,
+          11.423,
+          10.318,
+          11.488,
+          10.477,
+          9.58,
+          10.955,
+          9.781
+        ],
+        "median": 10.477,
+        "retainedHeapDelta": 1954144
+      },
+      "historical": {
+        "ms": [
+          4.192,
+          4.138,
+          4.276,
+          4.088,
+          4.722,
+          4.24,
+          4.548,
+          4.26,
+          4.708,
+          4.191,
+          4.11
+        ],
+        "median": 4.24,
+        "retainedHeapDelta": 23640
+      },
+      "preparation": {
+        "ms": [
+          12.802,
+          12.836,
+          12.695,
+          12.376,
+          12.625,
+          12.774,
+          11.86,
+          11.893,
+          13.156,
+          11.533,
+          12.535
+        ],
+        "median": 12.625,
+        "retainedHeapDelta": 189144
+      }
+    },
+    {
+      "events": 6000,
+      "projectedTextBytes": 3403890,
+      "outputSha256": "1f497d6eccbc5a9f4a8ed0b787519b057e4084a3c62d46efb12ef05c1050254d",
+      "promptSha256": "032caa8ba66fd0119a1c31d4548dfe191fd4037d835980de158a14b44cf03319",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 6000,
+        "retainedMessages": 103,
+        "omittedMessages": 5897,
+        "omittedBytes": 3345795,
+        "truncated": true
+      },
+      "current": {
+        "ms": [
+          34.879,
+          33.539,
+          31.967,
+          33.935,
+          32.764,
+          33.39,
+          33.686,
+          31.239,
+          31.767,
+          36.034,
+          32.475
+        ],
+        "median": 33.39,
+        "retainedHeapDelta": 6411624
+      },
+      "historical": {
+        "ms": [
+          13.252,
+          12.651,
+          13.464,
+          12.661,
+          14.162,
+          13.785,
+          13.165,
+          12.78,
+          13.335,
+          14.024,
+          13.295
+        ],
+        "median": 13.295,
+        "retainedHeapDelta": 23264
+      },
+      "preparation": {
+        "ms": [
+          51.119,
+          43.707,
+          49.875,
+          40.397,
+          41.684,
+          43.259,
+          43.24,
+          43.318,
+          41.241,
+          42.244,
+          39.776
+        ],
+        "median": 43.24,
+        "retainedHeapDelta": 183304
+      }
+    }
+  ]
+}

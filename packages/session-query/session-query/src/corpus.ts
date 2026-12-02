@@ -1,7 +1,8 @@
 /** Live/persisted logical-corpus resolution for session-query. */
 
 import type { Context, Fiber } from '@deepseek-ai/cordis'
-import type { Session, SessionEvent, SessionHeader, SessionId , SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { SessionLogOffset } from '@deepseek-ai/dsh-session'
+import type { OptionalSessionSeq, Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type SessionPersistence from '@deepseek-ai/dsh-session-persistence'
 import type { SessionRecord } from './types.ts'
 import { SessionQueryError } from './config.ts'
@@ -18,10 +19,12 @@ export interface LogicalSession {
   events: SessionEvent[]
 }
 
-/** Borrowed source visible only during one synchronous batch projection. */
+/** Borrowed source visible only during one synchronous projection. */
 export interface LogicalSessionSource {
   /** Header selected with `events`; callers must clone retained output. */
   readonly header: SessionHeader
+  /** Fork-inherited event count in the selected log prefix. */
+  readonly inheritedEventCount: SessionLogOffset
   /** Raw events selected with `header`; valid only for the projection call. */
   readonly events: readonly SessionEvent[]
 }
@@ -89,13 +92,35 @@ export class SessionCorpus {
    * @returns detached live-preferred header and events.
    */
   async load(sessionId: SessionId, signal?: AbortSignal): Promise<LogicalSession> {
+    return this.project(sessionId, log => ({
+      header: structuredClone(log.header),
+      inheritedEventCount: log.inheritedEventCount,
+      events: log.events.map(event => structuredClone(event)),
+    }), signal)
+  }
+
+  /**
+   * Project a live-preferred source without copying its entire event log.
+   * @param sessionId - session to resolve.
+   * @param project - synchronous projection that clones any retained source values.
+   * @param signal - optional cancellation for persisted source resolution.
+   * @param throughSeq - inclusive position, null for an empty prefix, or omitted for the entire log.
+   * @returns the projection's detached result.
+   */
+  async project<Value>(
+    sessionId: SessionId,
+    project: (log: LogicalSessionSource) => Value,
+    signal?: AbortSignal,
+    throughSeq?: OptionalSessionSeq,
+  ): Promise<Value> {
+    const projectLog = (log: LogicalSessionSource): Value => {
+      const result = project(logPrefix(log, throughSeq))
+      signal?.throwIfAborted()
+      return result
+    }
     signal?.throwIfAborted()
     const live = this._ctx.sessions.get(sessionId)
-    if (live !== undefined) {
-      const snapshot = snapshotLive(live)
-      signal?.throwIfAborted()
-      return snapshot
-    }
+    if (live !== undefined) return projectLog(sourceLive(live))
     const persistence = this._persistence
     if (persistence === undefined) throw notFound(sessionId)
     const listed = (await listPersisted(persistence, signal)).find(header => header.id === sessionId)
@@ -104,19 +129,9 @@ export class SessionCorpus {
     const loaded = await inspectPersisted(persistence, sessionId, signal)
     signal?.throwIfAborted()
     const attached = this._ctx.sessions.get(sessionId)
-    if (attached !== undefined) {
-      const snapshot = snapshotLive(attached)
-      signal?.throwIfAborted()
-      return snapshot
-    }
+    if (attached !== undefined) return projectLog(sourceLive(attached))
     assertSessionHeadersCompatible(loaded.header, listed)
-    const snapshot = {
-      header: structuredClone(loaded.header),
-      inheritedEventCount: loaded.inheritedEventCount,
-      events: loaded.events.map(event => structuredClone(event)),
-    }
-    signal?.throwIfAborted()
-    return snapshot
+    return projectLog(loaded)
   }
 
   /**
@@ -187,10 +202,7 @@ export class SessionCorpus {
           return
         }
         assertSessionHeadersCompatible(loaded.header, listed)
-        resolved.set(sessionId, projectSource(sessionId, {
-          header: loaded.header,
-          events: loaded.events,
-        }, project, signal))
+        resolved.set(sessionId, projectSource(sessionId, loaded, project, signal))
       } catch (error: unknown) {
         if (signal?.aborted) signal.throwIfAborted()
         resolved.set(sessionId, { sessionId, status: 'rejected', reason: error })
@@ -243,8 +255,12 @@ function projectSource<Value>(
 }
 
 function sourceLive(session: Session): LogicalSessionSource {
-  // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-  return { header: session.header, events: session.snapshotEvents() }
+  return {
+    header: session.header,
+    inheritedEventCount: session.inheritedEventCount,
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    events: session.snapshotEvents(),
+  }
 }
 
 function orderedResults<Value>(
@@ -295,12 +311,19 @@ async function inspectPersisted(
   }
 }
 
-function snapshotLive(session: Session): LogicalSession {
+function logPrefix(log: LogicalSessionSource, throughSeq?: OptionalSessionSeq): LogicalSessionSource {
+  if (throughSeq === undefined) return log
+  if (throughSeq !== null && log.events[throughSeq]?.seq !== throughSeq) {
+    throw new SessionQueryError(
+      `session "${log.header.id}" has no event at seq ${throughSeq}`,
+      'SESSION_QUERY_EVENT_NOT_FOUND',
+    )
+  }
+  const events = throughSeq === null ? [] : log.events.slice(0, throughSeq + 1)
   return {
-    header: structuredClone(session.header),
-    inheritedEventCount: session.inheritedEventCount,
-    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-    events: session.snapshotEvents().map(event => structuredClone(event)),
+    header: log.header,
+    inheritedEventCount: SessionLogOffset(Math.min(log.inheritedEventCount, events.length)),
+    events,
   }
 }
 

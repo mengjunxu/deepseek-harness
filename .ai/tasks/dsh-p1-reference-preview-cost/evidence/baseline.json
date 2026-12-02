@@ -1,0 +1,80 @@
+{
+  "checkedAt": "2026-12-01T11:23:46+08:00",
+  "platform": "macOS arm64",
+  "node": "26.5.0",
+  "budgetBytes": 65536,
+  "benchmarks": [
+    {
+      "events": 24,
+      "projectedTextBytes": 13554,
+      "outputSha256": "fb6b132d757f6ef9daee31c42396a074c34502b926b319c992a4a84e3a2f9040",
+      "promptSha256": "a08515cc99abbf2e4c27a69cc9061ad2c02dc434da9bf66cecbd24b27b18500b",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 24,
+        "retainedMessages": 24,
+        "omittedMessages": 0,
+        "omittedBytes": 0,
+        "truncated": false
+      },
+      "projection": {
+        "ms": [
+          0.084,
+          0.049,
+          0.04,
+          0.043,
+          0.053
+        ],
+        "median": 0.049,
+        "retainedHeapDelta": -28800
+      },
+      "preparation": {
+        "ms": [
+          0.424,
+          0.332,
+          0.289,
+          0.283,
+          0.284
+        ],
+        "median": 0.289,
+        "retainedHeapDelta": 46840
+      }
+    },
+    {
+      "events": 1800,
+      "projectedTextBytes": 1020390,
+      "outputSha256": "6711fc6faff41e3fcc7b745f4312efd9af1704370fe8f42191198128830df9a4",
+      "promptSha256": "b9c8fe0405a3483f31b4194b2ac0946bb9826a972f4b8a684a563fc1537954a6",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 1800,
+        "retainedMessages": 103,
+        "omittedMessages": 1697,
+        "omittedBytes": 962295,
+        "truncated": true
+      },
+      "projection": {
+        "ms": [
+          1127.219,
+          1147.704,
+          1161.466,
+          1191.924,
+          1163.705
+        ],
+        "median": 1161.466,
+        "retainedHeapDelta": -1105672
+      },
+      "preparation": {
+        "ms": [
+          1171.251,
+          1165.23,
+          1155.73,
+          1149.024,
+          1150.831
+        ],
+        "median": 1155.73,
+        "retainedHeapDelta": 93752
+      }
+    }
+  ]
+}

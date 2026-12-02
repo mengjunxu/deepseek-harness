@@ -139,6 +139,29 @@ it.each(['claimed', 'canceled', 'pending'] as const)('recovers the receipt witho
   }
 })
 
+it('rechecks the project memory at admission and keeps the queued snapshot through later edits', async () => {
+  const f = await fixture()
+  const { service } = f
+  const first = await admissionFor(f, 'project-memory')
+  const { projectId, taskId, runId } = first
+  const confirmation = await service.inspectProject(projectId)
+  const plan = await service.planWorkspace(projectId, runId, confirmation)
+  const projectMemory = await service.setProjectMemory(projectId, 0, 'First revision')
+  const start = { ...first, projectMemory, authorization: { executor: 'dsh-sdk', routeSelection: 'operator-confirmed' } } as const
+  await expect(service.executions.enqueueOperator(first, runId, async () => {
+    await service.setProjectMemory(projectId, 1, 'Second revision')
+    return { plan, input: start }
+  })).rejects.toThrow('project memory changed')
+  expect(service.detail(projectId, taskId)?.runs).toEqual([])
+  const updated = service.executionRoute(projectId).projectMemory
+  if (updated === undefined) throw new Error('expected the concurrent memory edit to commit')
+  await service.executions.enqueue({ ...start, projectMemory: updated }, plan)
+  await service.setProjectMemory(projectId, 2, 'Third revision')
+  const claimed = await service.executions.claimNext()
+  expect(claimed?.admission.projectMemory).toEqual({ revision: 2, text: 'Second revision' })
+  expect(service.runTaskSpec(projectId, taskId, runId).input.projectMemory).toEqual(claimed?.admission.projectMemory)
+})
+
 it('reopens queued starts in commit order and assigns the oldest Run to one Host', async () => {
   const f = await fixture()
   const first = await admissionFor(f, 'queued-first')

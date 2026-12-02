@@ -1215,6 +1215,37 @@ describe('session reference discovery and preparation', () => {
     expect(context.source).toMatchObject({ references: [{ truncated: true, compacted: true }] })
   })
 
+  it('keeps a checkpoint and both newer messages when one eviction fits the escaped byte budget exactly', async () => {
+    const sessionId = SessionId('source')
+    const discarded = '<older>\n"界"'
+    const kept = ['<checkpoint>', 'Later review', '最新 🧪']
+    const expected = {
+      sessionId, label: 'source', cwd: null, capturedThroughSeq: 3,
+      conversation: kept.map(text => ({ role: 'user', text })),
+    }
+    const ctx = await harness({ maxReferenceBytes: Buffer.byteLength(stringifyTagSafeJson(expected), 'utf8') })
+    try {
+      const target = ctx.sessions.create(SessionId('target'))
+      const source = ctx.sessions.create(sessionId)
+      for (const [index, text] of [discarded, ...kept].entries()) {
+        source.append('user/message', createUserMessage({
+          content: [{ type: 'text', text }],
+          source: index === 1 ? checkpointSource('checkpoint') : { kind: 'user' },
+        }), { surfaceOp: 'append' })
+      }
+      const { additionalContext } = await ctx.sessionReferenceResolver.prepare(fakeAgent(target), [], [{ sessionId }])
+      if (additionalContext?.content[0]?.type !== 'text') throw new Error('expected reference text')
+      expect(promptData(additionalContext.content[0].text)).toEqual([expected])
+      expect(additionalContext.source).toMatchObject({
+        references: [{
+          originalMessages: 4, retainedMessages: 3, omittedMessages: 1, omittedBytes: Buffer.byteLength(discarded), compacted: true,
+        }],
+      })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('applies the full byte limit independently to each of three references', async () => {
     const maxReferenceBytes = 360
     const ctx = await harness({ maxReferenceBytes })

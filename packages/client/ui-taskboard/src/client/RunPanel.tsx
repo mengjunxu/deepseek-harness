@@ -1,11 +1,11 @@
 /** Run launch confirmations and the selected task’s execution history. */
 import { projectScriptLabel } from './project-script.ts'
-import { Fragment, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Button, Checkbox, Modal, Pill, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   NativeTaskExecutor, ProjectId, TaskboardExecutionRoute, TaskboardSdkRoute, TaskDetail, TaskId,
-  TaskRunCheckpoint, TaskRunAuthorization, TaskRunId, RunTaskSpec, TaskRunSummary,
-  TaskStartCommand, TaskView, WorkspaceInspection,
+  TaskRunCheckpoint, TaskRunAuthorization, TaskRunId, RunTaskSpec, TaskRunSummary, TaskboardProjectMemory,
+  TaskRunInputPreview, TaskRunInputSnapshot, TaskRunPreviewRequest, TaskStartCommand, TaskView, WorkspaceInspection,
 } from '@deepseek-ai/dsh-api-taskboard-controller/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './TaskboardPage.module.css'
@@ -24,7 +24,10 @@ export interface RunActions {
   downloadRunSpec: (spec: RunTaskSpec) => Promise<boolean>
   getRunSpec: (projectId: ProjectId, taskId: TaskId, runId: TaskRunId) => Promise<RunTaskSpec>
   inspectRun: (task: TaskView, previous: TaskRunSummary | undefined, resume: boolean) => Promise<WorkspaceInspection>
-  startRun: (task: TaskView, input: Pick<TaskStartCommand, 'mode' | 'previousRun' | 'confirmation' | 'materials' | 'whenReady' | 'confirmedRoute' | 'confirmedScript' | 'nativeExecutor' | 'persistNativeThread' | 'retainCodelyHistory'>) => Promise<boolean>
+  previewRunInput: (request: TaskRunPreviewRequest) => Promise<TaskRunInputPreview>
+  startRun: (task: TaskView, input: Pick<TaskStartCommand, 'mode' | 'previousRun' | 'confirmation' | 'materials' | 'whenReady' | 'confirmedRoute' | 'confirmedScript'
+  | 'confirmedProjectMemoryRevision' | 'confirmedInput' | 'includePreviousHistory' | 'nativeExecutor'
+  | 'persistNativeThread' | 'retainCodelyHistory'>) => Promise<boolean>
   stopRun: (task: TaskView, runId: TaskRunId, force: boolean) => Promise<boolean>
   cancelRun: (task: TaskView, runId: TaskRunId) => Promise<boolean>
   recheckRun: (task: TaskView, runId: TaskRunId) => Promise<boolean>
@@ -59,8 +62,27 @@ function RunOutcome({ run, t }: { run: TaskRunSummary; t: Translate }) {
   </>
 }
 
-function PreviousCheckpoint({ point, source, t }: { point: TaskRunCheckpoint; source: TaskRunSummary | undefined; t: Translate }) {
+function SessionFacts({ point, t }: {
+  point: Pick<TaskRunCheckpoint, 'sessionId' | 'receipt' | 'lastEvent'>
+  t: Translate
+}) {
   const event = point.lastEvent
+  return <>
+    <dt>{t('sessionId')}</dt><dd><code>{point.sessionId}</code></dd>
+    <dt>{t('inputReceipt')}</dt><dd>{point.receipt ? <code>{point.receipt}</code> : t('noRecordedValue')}</dd>
+    <dt>{t('lastEvent')}</dt><dd>{event ? <><code>#{event.seq} · {event.type}</code> · <time
+      dateTime={new Date(event.time).toISOString()}>{new Date(event.time).toLocaleString()}</time></> : t('noRecordedValue')}</dd>
+  </>
+}
+
+function ProjectMemoryPreview({ memory, t }: { memory: TaskboardProjectMemory; t: Translate }) {
+  return <details className={css.history}>
+    <summary>{t('projectMemory')} · {t('revision')} {memory.revision}</summary>
+    <pre className={css.diff}>{memory.text}</pre>
+  </details>
+}
+
+function PreviousCheckpoint({ point, source, t }: { point: TaskRunCheckpoint; source: TaskRunSummary | undefined; t: Translate }) {
   const previous = source?.runId === point.runId ? source : undefined
   const executor = previous?.authorization?.executor
   return <details className={css.history}>
@@ -69,28 +91,50 @@ function PreviousCheckpoint({ point, source, t }: { point: TaskRunCheckpoint; so
       <dt>{t('runId')}</dt><dd><code>{point.runId}</code></dd>
       {previous && <><dt>{t('executionDirectory')}</dt><dd><code>{previous.workspace}</code></dd></>}
       {executor && <><dt>{t('executor')}</dt><dd>{t(executor === 'dsh-sdk' ? 'sdkExecutor' : executor)}</dd></>}
-      <dt>{t('sessionId')}</dt><dd><code>{point.sessionId}</code></dd>
       <dt>{t('revision')}</dt><dd>{point.revision}</dd>
       {point.delivery && <>
         <dt>{t('delivery')}</dt><dd>{t('deliveryVersion', { version: point.delivery.version })} · <code>{point.delivery.id}</code></dd>
         <dt>{t('deliverySnapshot')}</dt><dd><code>{point.delivery.snapshot}</code></dd>
       </>}
-      <dt>{t('inputReceipt')}</dt><dd>{point.receipt ? <code>{point.receipt}</code> : t('noRecordedValue')}</dd>
-      <dt>{t('lastEvent')}</dt><dd>{event ? <><code>#{event.seq} · {event.type}</code> · <time
-        dateTime={new Date(event.time).toISOString()}>{new Date(event.time).toLocaleString()}</time></> : t('noRecordedValue')}</dd>
+      <SessionFacts point={point} t={t} />
     </dl>
   </details>
 }
 
-function RunInputDialog({ projectId, taskId, runId, previous, actions, t, close }: {
+function RunInputFields({ input, t }: { input: TaskRunInputSnapshot; t: Translate }) {
+  return <>
+    <p className={css.prose}>{input.description}</p>
+    {input.riskLevel && <p><strong>{t('riskLevel')}</strong> · {t(input.riskLevel)}</p>}
+    {input.workflow && <WorkflowDetails workflow={input.workflow} milestone={input.milestone} t={t} />}
+    {input.constraints && <p className={css.prose}><strong>{t('constraints')}</strong><br />{input.constraints}</p>}
+    <section><h3>{t('inputCriteria')}</h3><ol>{input.acceptance.map((criterion, i) => <li key={i}>{criterion}</li>)}</ol></section>
+    {input.reviewFeedback && <section><h3>{t('reviewFeedback')}</h3><p className={css.prose}>{input.reviewFeedback}</p></section>}
+    {input.projectMemory && <ProjectMemoryPreview memory={input.projectMemory} t={t} />}
+    {input.materials.map((material, i) => <details key={i} className={css.history}>
+      <summary>{material.reference}</summary><pre className={css.diff}>{material.text}</pre>
+    </details>)}
+    {input.previousHistory && <details className={css.history}>
+      <summary>{t('previousHistory')}</summary>
+      <p>{t('historyPosition', { seq: input.previousHistory.capturedThroughSeq, generation: input.previousHistory.replaceGeneration })}</p>
+      <p>{t('historyOmissions', { messages: input.previousHistory.omittedMessages, bytes: input.previousHistory.omittedBytes })}</p>
+      {input.previousHistory.conversation.map((item, i) => <section key={i}>
+        <strong>{t(item.role === 'user' ? 'historyUser' : 'historyAssistant')}</strong>
+        <p className={css.prose}>{item.text}</p>
+      </section>)}
+    </details>}
+  </>
+}
+
+function RunInputDialog({ projectId, taskId, run, previous, actions, t, close }: {
   projectId: ProjectId
   taskId: TaskId
-  runId: TaskRunId
+  run: TaskRunSummary
   previous: TaskRunSummary | undefined
   actions: RunActions
   t: Translate
   close: () => void
 }) {
+  const { runId } = run
   const [spec, setSpec] = useState<RunTaskSpec>()
   const input = spec?.input
   const { getRunSpec } = actions
@@ -115,6 +159,14 @@ function RunInputDialog({ projectId, taskId, runId, previous, actions, t, close 
     {spec && input && <div className={css.section}>
       <h3>{input.title}</h3>
       <p>{t('revision')} {spec.revision}{spec.route && <> · {routeLabel(spec.route, spec.authorization?.executor, t)}</>}</p>
+      {spec.inputBudget && <p>{t('inputPreview')} · {t('inputPreviewBytes', { used: spec.inputBudget.inputBytes, limit: spec.inputBudget.maxBytes })}</p>}
+      <dl className={css.facts}>
+        <SessionFacts point={run} t={t} />
+        <dt>{t('executionDirectory')}</dt><dd><code>{spec.workspace.directory}</code></dd>
+        {spec.workspace.branch && <><dt>{t('branch')}</dt><dd>{spec.workspace.branch}</dd></>}
+        {spec.workspace.baseline && <><dt>{t('baseline')}</dt><dd><code>{spec.workspace.baseline}</code></dd></>}
+      </dl>
+      {run.sessionNotIncluded && <p>{t('sessionNotIncluded')}</p>}
       {spec.previousCheckpoint && <PreviousCheckpoint point={spec.previousCheckpoint} source={previous} t={t} />}
       {spec.authorization && <details className={css.history}>
         <summary>{t('startAuthorization')}</summary>
@@ -129,22 +181,9 @@ function RunInputDialog({ projectId, taskId, runId, previous, actions, t, close 
           <dt>{t('startCommandId')}</dt><dd><code>{spec.authorization.commandId}</code></dd>
         </dl>
       </details>}
-      <dl className={css.facts}>
-        <dt>{t('executionDirectory')}</dt><dd><code>{spec.workspace.directory}</code></dd>
-        {spec.workspace.branch && <><dt>{t('branch')}</dt><dd>{spec.workspace.branch}</dd></>}
-        {spec.workspace.baseline && <><dt>{t('baseline')}</dt><dd><code>{spec.workspace.baseline}</code></dd></>}
-      </dl>
       <Button size="sm" variant="outline" onClick={() => { void actions.downloadRunSpec(spec) }}>{t('downloadRunSpec')}</Button>
-      <p className={css.prose}>{input.description}</p>
       {spec.projectScript && <p><strong>{t('projectScript')}</strong> · {projectScriptLabel(spec.projectScript)}</p>}
-      {input.riskLevel && <p><strong>{t('riskLevel')}</strong> · {t(input.riskLevel)}</p>}
-      {input.workflow && <WorkflowDetails workflow={input.workflow} milestone={input.milestone} t={t} />}
-      {input.constraints && <p className={css.prose}><strong>{t('constraints')}</strong><br />{input.constraints}</p>}
-      <section><h3>{t('inputCriteria')}</h3><ol>{input.acceptance.map((criterion, i) => <li key={i}>{criterion}</li>)}</ol></section>
-      {input.reviewFeedback && <section><h3>{t('reviewFeedback')}</h3><p className={css.prose}>{input.reviewFeedback}</p></section>}
-      {input.materials.map((material, i) => <details key={i} className={css.history}>
-        <summary>{material.reference}</summary><pre className={css.diff}>{material.text}</pre>
-      </details>)}
+      <RunInputFields input={input} t={t} />
     </div>}
   </Modal>
 }
@@ -164,6 +203,8 @@ function StartRunDialog({ task, previous, delivery, milestone, route, defaultExe
   const [executor, setExecutor] = useState(defaultExecutor)
   const [retainHistory, setRetainHistory] = useState(false)
   const [whenReady, setWhenReady] = useState(false)
+  const [includeMemory, setIncludeMemory] = useState(false)
+  const [includeHistory, setIncludeHistory] = useState(false)
   const [seen, setSeen] = useState<WorkspaceInspection>()
   const [failed, setFailed] = useState(false)
   const [checking, setChecking] = useState(true)
@@ -171,20 +212,51 @@ function StartRunDialog({ task, previous, delivery, milestone, route, defaultExe
   const [readingMaterials, setReadingMaterials] = useState(false)
   const [materialError, setMaterialError] = useState(false)
   const fileRead = useRef(0)
+  const fileInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const [showPreview, setShowPreview] = useState(false)
   const [check, setCheck] = useState(0)
   const [selected] = useState({ task, previous, delivery, milestone, route })
   const unavailable = executor !== 'dsh-sdk' && !route.nativeExecutors?.includes(executor)
   const taskChanged = task.version !== selected.task.version
   const routeChanged = route.state !== 'configured' || route.model !== selected.route.model || route.provider !== selected.route.provider
     || projectScriptLabel(route.projectScript) !== projectScriptLabel(selected.route.projectScript)
-  const confirmationChanged = taskChanged || routeChanged
-  const queueDisabled = busy || confirmationChanged || unavailable || checking || failed || !seen || readingMaterials || materialError
+  const memory = selected.route.projectMemory
+  const memoryChanged = includeMemory && route.projectMemory?.revision !== memory?.revision
+  const confirmationChanged = taskChanged || routeChanged || memoryChanged
   const priorRun = selected.previous
+  const historyAvailable = executor === 'dsh-sdk' && mode !== 'resume' && !!priorRun?.receipt && !!priorRun.lastEvent
+    && (!priorRun.authorization || priorRun.authorization.executor === 'dsh-sdk')
+  const includePreviousHistory = historyAvailable && includeHistory
   const retainedPosition = executor === 'codex' ? priorRun?.nativeCheckpoint : priorRun?.codelyCheckpoint
   const canResume = priorRun?.receipt && (priorRun.authorization?.executor ?? 'dsh-sdk') === executor
     && (executor === 'dsh-sdk' || (retainHistory && retainedPosition))
-  const { inspectRun, startRun } = actions
+  const { inspectRun, previewRunInput, startRun } = actions
+  const [observedInput, setObservedInput] = useState<{ request: TaskRunPreviewRequest; value: TaskRunInputPreview | null }>()
+  const [previewAttempt, setPreviewAttempt] = useState(0)
+  const previewRequest = useMemo((): TaskRunPreviewRequest | undefined => {
+    const { provider, model } = selected.route
+    if (executor !== 'dsh-sdk' || confirmationChanged || readingMaterials || materialError || !provider || !model) return
+    return { projectId: selected.task.projectId, taskId: selected.task.id, expectedVersion: selected.task.version,
+      mode: mode === 'resume' ? 'resume' : 'fresh', previousRun: selected.previous?.runId ?? null,
+      confirmedRoute: { provider, model }, ...(includeMemory && memory && { confirmedProjectMemoryRevision: memory.revision }),
+      ...(includePreviousHistory && { includePreviousHistory: true }), materials }
+  }, [selected, executor, confirmationChanged, readingMaterials, materialError, mode,
+    includeMemory, memory, includePreviousHistory, materials])
+  const preview = observedInput?.request === previewRequest ? observedInput?.value : undefined
+  const queueDisabled = busy || confirmationChanged || unavailable || checking || failed || !seen || readingMaterials || materialError
+    || (executor === 'dsh-sdk' && !preview?.confirmation)
+
+  useEffect(() => {
+    if (!previewRequest) return
+    const controller = new AbortController()
+    void previewRunInput(previewRequest).then((value) => {
+      if (!controller.signal.aborted) setObservedInput({ request: previewRequest, value })
+    }, () => {
+      if (!controller.signal.aborted) setObservedInput({ request: previewRequest, value: null })
+    })
+    return () => { controller.abort() }
+  }, [previewRequest, previewRunInput, previewAttempt])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -236,6 +308,9 @@ function StartRunDialog({ task, previous, delivery, milestone, route, defaultExe
         ...(executor === 'codely' && retainHistory && { retainCodelyHistory: true }),
         ...(executor !== 'dsh-sdk' && { nativeExecutor: executor }),
         confirmedRoute: { provider, model }, ...(selected.route.projectScript && { confirmedScript: selected.route.projectScript }),
+        ...(includeMemory && memory && { confirmedProjectMemoryRevision: memory.revision }),
+        ...(preview?.confirmation && { confirmedInput: preview.confirmation }),
+        ...(includePreviousHistory && { includePreviousHistory: true }),
         ...(whenReady && mode === 'isolated' && { whenReady: true as const }),
         previousRun: selected.previous?.runId ?? null, mode: mode === 'resume' ? 'resume' : 'fresh',
         confirmation: mode === 'isolated' ? null : seen, materials,
@@ -277,8 +352,8 @@ function StartRunDialog({ task, previous, delivery, milestone, route, defaultExe
         {selected.task.riskLevel && <p><strong>{t('riskLevel')}</strong> · {t(selected.task.riskLevel)}</p>}
         {selected.task.workflow && <WorkflowDetails workflow={selected.task.workflow} milestone={selected.milestone} t={t} />}
         {selected.previous && mode !== 'resume' && <p>{t('freshSessionContext')}</p>}
-        {selected.previous && <PreviousCheckpoint point={{ ...selected.previous, delivery: selected.delivery }}
-          source={selected.previous} t={t} />}
+        {selected.previous && <PreviousCheckpoint
+          point={preview?.previousCheckpoint ?? { ...selected.previous, delivery: selected.delivery }} source={selected.previous} t={t} />}
         {selected.previous?.sessionNotIncluded && mode === 'resume' && <p>{t('restoreSessionFiles')}</p>}
         {unavailable && <div role="alert">{t('executorUnavailable', { executor: t(executor) })}</div>}
         {routeChanged && <div role="alert">{t('routeChanged')}</div>}
@@ -296,11 +371,43 @@ function StartRunDialog({ task, previous, delivery, milestone, route, defaultExe
         {seen && mode !== 'isolated' && !taskChanged && !checking && !failed &&
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => { inspect(mode, true) }}>{t('recheckDirectory')}</Button>}
         {mode === 'isolated' && <Checkbox checked={whenReady} onChange={setWhenReady} label={t('claimOnce')} />}
+        {memory?.text && <>
+          <ProjectMemoryPreview memory={memory} t={t} />
+          <Checkbox checked={includeMemory} disabled={busy} onChange={setIncludeMemory} label={t('includeProjectMemory')} />
+          {memoryChanged && <div role="alert">{t('runProjectMemoryChanged')}</div>}
+        </>}
+        {historyAvailable && <Checkbox checked={includeHistory} onChange={setIncludeHistory} disabled={busy}
+          label={t('includePreviousHistory')} />}
         <label>{t('materials')}
-          <input type="file" accept="text/*,.md,.json,.yaml,.yml,.ts,.js,.txt" multiple
+          <input ref={fileInput} type="file" accept="text/*,.md,.json,.yaml,.yml,.ts,.js,.txt" multiple disabled={busy}
             onChange={(event) => { void selectMaterials(event) }} />
         </label>
+        {(materials.length > 0 || materialError) && <div>
+          <Button size="sm" variant="ghost" disabled={busy || readingMaterials} onClick={() => {
+            if (fileInput.current) fileInput.current.value = ''
+            setMaterials([])
+            setMaterialError(false)
+          }}>{t('clearMaterials')}</Button>
+        </div>}
         {materialError && <div role="alert">{t('materialFailed')}</div>}
+        {previewRequest && preview === undefined && <p role="status">{t('loadingInputPreview')}</p>}
+        {preview === null && <div role="alert">{t(includePreviousHistory ? 'previousHistoryUnavailable' : 'inputPreviewFailed')}
+          <Button size="sm" variant="ghost" onClick={() => {
+            setObservedInput(undefined)
+            setPreviewAttempt(value => value + 1)
+          }}>{t('retry')}</Button></div>}
+        {preview?.input && <details className={css.history} open={showPreview}
+          onToggle={(event) => { setShowPreview(event.currentTarget.open) }}>
+          <summary>{t('inputPreview')} · {t('inputPreviewBytes', { used: preview.inputBytes, limit: preview.maxBytes })}</summary>
+          {showPreview && <>
+            <h3>{preview.input.title}</h3>
+            <RunInputFields input={preview.input} t={t} />
+          </>}
+        </details>}
+        {preview && !preview.confirmation && <div role="alert">
+          {t('inputPreviewBytes', { used: preview.inputBytes, limit: preview.maxBytes })} · {t('inputPreviewOverBudget')}
+        </div>}
+        {preview && mode === 'resume' && <p>{t('resumedInputBudget')}</p>}
         <div className={css.formEnd}>
           <Button variant="ghost" onClick={close}>{t('cancel')}</Button>
           <Button variant="primary" disabled={queueDisabled}
@@ -380,7 +487,7 @@ export function RunPanel({ detail, route, defaultExecutor, actions, t }: {
             <NativeActivity run={run} t={t} /></li>
         ))}</ol>
       </details>}
-      {inputRun && <RunInputDialog key={inputRun.runId} projectId={task.projectId} taskId={task.id} runId={inputRun.runId}
+      {inputRun && <RunInputDialog key={inputRun.runId} projectId={task.projectId} taskId={task.id} run={inputRun}
         previous={runs.find(run => run.runId === inputRun.previousRun)} actions={actions} t={t} close={() => { setInputId(undefined) }} />}
       {confirm === 'start' && route && <StartRunDialog task={task} previous={previous}
         delivery={detail.deliveries.find(item => item.runId === previous?.runId)} milestone={detail.nextMilestone}

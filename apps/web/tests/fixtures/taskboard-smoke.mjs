@@ -40,7 +40,10 @@ const parallelCrash = process.argv.includes('--parallel-crash')
 const parallel = parallelCrash || process.argv.includes('--parallel')
 const bothModels = Promise.withResolvers()
 const denied = process.argv.includes('--permission-failure')
-const resume = process.argv.includes('--resume')
+const resumeCompacted = process.argv.includes('--resume-compacted')
+const resume = process.argv.includes('--resume') || resumeCompacted
+const priorContext = 'Prior-only material for the resumed Run.'
+const compactedContext = 'The previous Run completed with the original input.'
 const hostCrashLostReceipt = process.argv.includes('--host-crash-lost-receipt')
 const hostCrashBeforeReceipt = process.argv.includes('--host-crash-before-receipt')
 const hostCrash = process.argv.includes('--host-crash') || hostCrashLostReceipt
@@ -81,6 +84,8 @@ const coverageReviewProbe = process.argv.includes('--coverage-review') || review
 const reviewRequests = []
 let pendingReviewArchive
 const browserRunProbe = process.argv.includes('--browser-run') || Boolean(customScript) || noModelReview || coverageReviewProbe
+const projectMemoryProbe = process.argv.includes('--project-memory')
+const runContextProbe = process.argv.includes('--run-context')
 const perfProbe = process.argv.includes('--performance')
 const failedRecovery = process.argv.includes('--failed-recovery')
 const failedRetryProbe = process.argv.includes('--failed-retry') || failedRecovery
@@ -729,11 +734,18 @@ async function verifyDelivery(rpc, projectId, confirmation) {
     await assert.rejects(decide(finalDecision), /unsuccessful project check requires a reason/)
     finalDecision.feedback = 'Accepted the trailing space in the expected text fixture'
   }
-  const accepted = await decide(finalDecision)
+  const [accepted, duplicate] = await Promise.all([decide(finalDecision), decide(finalDecision)])
+  assert.deepEqual(duplicate, accepted)
+  await assert.rejects(decide({ ...finalDecision, commandId: randomUUID(), verdict: 'return', waivers: [],
+    feedback: 'Return from an older view of the delivery',
+  }), /delivery is no longer reviewable/)
   await writeFile(join(projectRoot, 'notes.txt'), 'changed after review\n')
   assert.deepEqual(await decide(finalDecision), accepted)
   const done = await rpc('detail', { projectId, taskId })
   assert.equal(done.task.status, 'done')
+  assert.equal(done.task.version, accepted.version)
+  assert.equal(done.reviews.at(-1).commandId, finalDecision.commandId)
+  assert.equal(done.activity.filter(entry => entry.commandId === finalDecision.commandId).length, 1)
   assert.deepEqual(done.reviews.map(review => [review.verdict, review.deliveryId]), [['return', firstDelivery.id], ['accept', updatedDelivery.id]])
   return { invalidEvidenceRejected: true, deliverySealed: true, humanReviewRequired: true, queuedRunReceivedInput: true,
     staleCodeAndRequirementsRejected: true, feedbackReachedRetry: true, acceptedWithWaiver: true }
@@ -787,7 +799,8 @@ async function verifyDispatch(rpc, projectId, confirmation, modelRequests) {
 }
 
 async function verifyResume(rpc, projectId, confirmation, modelRequests) {
-  const original = await createStartRequest(rpc, projectId, confirmation, 'Original continuation context')
+  const originalGoal = resumeCompacted ? `${priorContext} `.repeat(36).trim() : 'Original continuation context'
+  const original = await createStartRequest(rpc, projectId, confirmation, originalGoal)
   const { taskId } = original
   const settle = async (runId) => {
     await pollRun(rpc, projectId, taskId, run => run.runId === runId && run.state === 'finished')
@@ -802,7 +815,14 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   await waitForRequests(1)
   const stopped = await settle(first.runId)
   assert.equal(stopped.runs[0].state, 'finished')
-  const expectedVersion = stopped.task.version
+  let expectedVersion = stopped.task.version
+  if (resumeCompacted) {
+    const { title, priority, acceptance, labels } = stopped.task
+    const revised = await rpc('editTask', { request: { projectId, taskId, expectedVersion, commandId: randomUUID(),
+      requirements: { title, priority, acceptance, labels, description: 'Continue with the newly selected context' },
+    } })
+    expectedVersion = revised.version
+  }
   const planned = await rpc('planTask', { request: { commandId: randomUUID(), projectId, taskId, expectedVersion } })
   const directory = await rpc('inspectPriorWorkspace', { projectId, taskId, priorRun: first.runId })
   assert.equal(modelRequests.length, 1)
@@ -810,6 +830,7 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
     mode: 'resume', confirmation: directory, materials: [{ reference: 'selected', text: 'New continuation material' }],
   }
   const prior = stopped.runs[0]
+  const originalSpec = await rpc('runTaskSpec', { projectId, taskId, runId: first.runId })
   const session = join(root, 'sessions', prior.sessionId)
   const complete = join(root, 'complete-continuation-session')
   await rename(session, complete)
@@ -830,25 +851,77 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   assert.equal(continued.sessionId, started.sessionId)
   assert.equal(continued.previousRun, first.runId)
   assert.deepEqual(continued.materialReferences, ['selected'])
-  await waitForRequests(2)
-  assert.equal(modelRequests.length, 2)
-  assert.match(modelRequests[1], /New continuation material/)
+  const resumedRequestCount = resumeCompacted ? 4 : 2
+  await waitForRequests(resumedRequestCount)
+  assert.equal(modelRequests.length, resumedRequestCount)
+  if (resumeCompacted) {
+    const [, overflow, summary, retried] = modelRequests
+    assert.ok(overflow.includes(priorContext))
+    assert.ok(summary.includes(priorContext))
+    assert.ok(retried.includes('<compacted-summary>'))
+    assert.ok(retried.includes(compactedContext))
+    assert.ok(!retried.includes(priorContext))
+  }
+  assert.match(modelRequests.at(-1), /New continuation material/)
   const final = await settle(next.runId)
   assert.deepEqual(final.runs.map(run => run.state), ['finished', 'finished'])
   assert.deepEqual((await rpc('runInput', { projectId, taskId, runId: first.runId })).materials, [])
   assert.deepEqual((await rpc('runInput', { projectId, taskId, runId: next.runId })).materials, request.materials)
+  assert.deepEqual(final.runs[0], prior)
+  assert.deepEqual(await rpc('runTaskSpec', { projectId, taskId, runId: first.runId }), originalSpec)
+  const continuedSpec = await rpc('runTaskSpec', { projectId, taskId, runId: next.runId })
+  assert.equal(continuedSpec.authorization.commandId, request.commandId)
+  assert.equal(continuedSpec.previousCheckpoint.receipt, prior.receipt)
+  assert.deepEqual(continuedSpec.previousCheckpoint.lastEvent, prior.lastEvent)
 
-  const replanned = await rpc('planTask', { request: { commandId: randomUUID(), projectId, taskId, expectedVersion: final.task.version } })
-  const fresh = await rpc('startRun', { request: { ...original, commandId: randomUUID(), expectedVersion: replanned.version, previousRun: next.runId,
+  const knownReceipts = [started.receipt, continued.receipt]
+  let previousRun = next.runId
+  let currentVersion = final.task.version
+  if (resumeCompacted) {
+    await server.stop()
+    server = await boot(true)
+    const reloaded = await rpc('detail', { projectId, taskId })
+    assert.deepEqual(reloaded, final)
+    const planned = await rpc('planTask', { request: { commandId: randomUUID(), projectId, taskId, expectedVersion: reloaded.task.version } })
+    const confirmation = await rpc('inspectPriorWorkspace', { projectId, taskId, priorRun: next.runId })
+    const restarted = await rpc('startRun', { request: { ...request, commandId: randomUUID(), expectedVersion: planned.version,
+      previousRun: next.runId, confirmation, materials: [{ reference: 'restart', text: 'Continue after the Host restart' }],
+    } })
+    const afterRestart = await settle(restarted.runId)
+    const resumed = afterRestart.runs.at(-1)
+    assert.equal(resumed.sessionId, continued.sessionId)
+    assert.ok(resumed.receipt && !knownReceipts.includes(resumed.receipt))
+    assert.deepEqual(afterRestart.runs.slice(0, 2), final.runs)
+    await waitForRequests(resumedRequestCount + 1)
+    assert.match(modelRequests.at(-1), /Continue after the Host restart/)
+    assert.ok(modelRequests.at(-1).includes(compactedContext))
+    knownReceipts.push(resumed.receipt)
+    previousRun = restarted.runId
+    currentVersion = afterRestart.task.version
+  }
+  const replanned = await rpc('planTask', { request: { commandId: randomUUID(), projectId, taskId, expectedVersion: currentVersion } })
+  if (resumeCompacted) {
+    const { provider, model } = await rpc('executionRoute', { projectId })
+    const preview = await rpc('previewRunInput', { request: { projectId, taskId, expectedVersion: replanned.version,
+      previousRun, confirmedRoute: { provider, model }, includePreviousHistory: true, materials: [] } })
+    assert.ok(preview.confirmation)
+    const excerpt = preview.input.previousHistory
+    assert.ok(excerpt.replaceGeneration > 0)
+    assert.ok(excerpt.conversation.some(item => item.text.includes(compactedContext)))
+    assert.ok(!excerpt.conversation.some(item => item.text.includes(priorContext)))
+  }
+  const fresh = await rpc('startRun', { request: { ...original, commandId: randomUUID(), expectedVersion: replanned.version, previousRun,
     confirmation: null, materials: [{ reference: 'isolated', text: 'New isolated material' }],
   } })
   const isolated = await pollRun(rpc, projectId, taskId, run => run.runId === fresh.runId && run.receipt !== null)
   assert.notEqual(isolated.workspace, continued.workspace)
   assert.notEqual(isolated.sessionId, continued.sessionId)
   assert.deepEqual(isolated.materialReferences, ['isolated'])
-  await waitForRequests(3)
-  assert.match(modelRequests[2], /New isolated material/)
-  assert.doesNotMatch(modelRequests[2], /New continuation material/)
+  const finalRequestCount = resumedRequestCount + (resumeCompacted ? 2 : 1)
+  await waitForRequests(finalRequestCount)
+  assert.match(modelRequests.at(-1), /New isolated material/)
+  assert.doesNotMatch(modelRequests.at(-1), /New continuation material/)
+  assert.ok(!modelRequests.at(-1).includes(compactedContext))
 
   const closed = await settle(fresh.runId)
   const lastPlan = await rpc('planTask', { request: { commandId: randomUUID(), projectId, taskId, expectedVersion: closed.task.version } })
@@ -857,17 +930,194 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   await assert.rejects(rpc('startRun', { request: { ...request, commandId: randomUUID(), expectedVersion: lastPlan.version,
     previousRun: fresh.runId, confirmation: priorDirectory, materials: [],
   } }), /original Session is missing/)
-  assert.equal(modelRequests.length, 3)
+  assert.equal(modelRequests.length, finalRequestCount)
   const history = await rpc('detail', { projectId, taskId })
-  assert.deepEqual(history.runs.map(run => run.receipt), [started.receipt, continued.receipt, isolated.receipt])
-  return { continuedOriginalSession: true, distinctRuns: true, modelRequests: 3, freshMaterialsOnly: true,
-    staleLocalSessionRejected: true, missingSessionRejected: true }
+  assert.deepEqual(history.runs.map(run => run.receipt), [...knownReceipts, isolated.receipt])
+  return { continuedOriginalSession: true, distinctRuns: true, modelRequests: finalRequestCount, freshMaterialsOnly: true,
+    staleLocalSessionRejected: true, missingSessionRejected: true,
+    ...(resumeCompacted && { contextOverflowRecovered: true, originalRunPreserved: true, continuedAfterRestart: true }) }
 }
 
 function encodeBackup(document) {
   const { format, version, createdAt, domainVersion, payload } = document
   const sha256 = createHash('sha256').update(JSON.stringify([format, version, createdAt, domainVersion, payload])).digest('hex')
   return JSON.stringify({ ...document, sha256 })
+}
+
+async function verifyProjectMemory() {
+  const { verifyProjectMemoryPage } = await import('./taskboard-browser.mjs')
+  const notes = { first: 'Retain the former build entry', second: 'Keep the JSON export deterministic' }
+  let projectId
+  let taskId
+  await verifyProjectMemoryPage(server.url, server.cookie, await realpath(projectRoot), notes, async () => {
+    const [project] = await server.rpc('listProjects', {})
+    projectId = project.id
+    const [task] = await server.rpc('listTasks', { projectId, includeArchived: false })
+    taskId = task.id
+    const args = { projectId, expectedRevision: 1, text: notes.second }
+    const changed = { revision: 2, text: notes.second }
+    assert.deepEqual(await server.rpc('setProjectMemory', args), changed)
+    assert.deepEqual(await server.rpc('setProjectMemory', args), changed)
+    await assert.rejects(server.rpc('setProjectMemory', { ...args, text: 'Outdated edit' }), /project memory version conflict/)
+    const request = { projectId, taskId, commandId: randomUUID(), expectedVersion: task.version, previousRun: null,
+      confirmation: await server.rpc('inspectProject', { projectId }), materials: [], confirmedProjectMemoryRevision: 1 }
+    await assert.rejects(server.rpc('startRun', { request }), /project memory changed/)
+    assert.equal(modelRequests.length, 0)
+  })
+  const ids = { projectId, taskId }
+  const [run] = (await server.rpc('detail', ids)).runs
+  const runArgs = { ...ids, runId: run.runId }
+  const spec = await server.rpc('runTaskSpec', runArgs)
+  assert.deepEqual(spec.input.projectMemory, { revision: 2, text: notes.second })
+  assert.equal(modelRequests.length, 2)
+  const input = JSON.stringify(spec.input)
+  assert.ok(JSON.parse(modelRequests[0]).messages.some(message => message.role === 'user' && (
+    message.content === input || Array.isArray(message.content) && message.content.some(block => block.type === 'text' && block.text === input)
+  )))
+  assert.ok(!modelRequests[0].includes(notes.first))
+  assert.ok(!modelRequests[1].includes('projectMemory') && !modelRequests[1].includes(notes.second))
+
+  const other = randomUUID()
+  await server.rpc('createProject', { request: { commandId: randomUUID(), expectedVersion: 0,
+    project: { id: other, root: projectRoot, title: 'Separate project' } } })
+  assert.equal((await server.rpc('executionRoute', { projectId: other })).projectMemory, undefined)
+  const exact = '汉'.repeat(1365) + 'x'
+  await server.rpc('setProjectMemory', { projectId: other, expectedRevision: 0, text: exact })
+  await assert.rejects(server.rpc('setProjectMemory', { projectId: other, expectedRevision: 1, text: exact + 'x' }), /4096 UTF-8 bytes/)
+  assert.deepEqual(await server.rpc('setProjectMemory', { projectId, expectedRevision: 2, text: '' }), { revision: 3, text: '' })
+  const archive = await server.rpc('exportBackup', {})
+  await server.stop()
+  server = await boot(true, join(root, 'project-memory-restored'))
+  const bad = JSON.parse(archive)
+  bad.payload.runs.find(item => item.admission.runId === run.runId).admission.projectMemory.revision = 1
+  await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(bad) }), /inconsistent Run authorization/)
+  await server.rpc('restoreBackup', { archive })
+  assert.deepEqual((await server.rpc('executionRoute', { projectId })).projectMemory, { revision: 3, text: '' })
+  assert.deepEqual((await server.rpc('executionRoute', { projectId: other })).projectMemory, { revision: 1, text: exact })
+  assert.deepEqual(await server.rpc('runTaskSpec', runArgs), spec)
+  assert.equal(modelRequests.length, 2)
+  return { selectedRevision: 2, staleRejected: true, excludedByDefault: true, projectScope: true,
+    multibyteLimit: true, committedSnapshotRestored: true, modelRequests: 2 }
+}
+
+async function verifyRunContext() {
+  const { verifyRunContextPage } = await import('./taskboard-browser.mjs')
+  const materials = {
+    oversized: { reference: 'too-large.txt', text: '汉'.repeat(950) },
+    first: { reference: 'first.txt', text: 'Use the original fixture order' },
+    second: { reference: 'second.txt', text: 'Keep the continuation concise' },
+    third: { reference: 'third.txt', text: 'Use only the confirmed history excerpt' },
+  }
+  let ids
+  let checked
+  let historyPreview
+  await verifyRunContextPage(server.url, server.cookie, await realpath(projectRoot), materials, async () => {
+    const [project] = await server.rpc('listProjects', {})
+    const [task] = await server.rpc('listTasks', { projectId: project.id, includeArchived: false })
+    ids = { projectId: project.id, taskId: task.id }
+    const { provider, model } = await server.rpc('executionRoute', { projectId: project.id })
+    const request = { ...ids, expectedVersion: task.version, previousRun: null, confirmedRoute: { provider, model },
+      materials: [materials.first] }
+    checked = await server.rpc('previewRunInput', { request })
+    assert.equal(checked.maxBytes, 2048)
+    assert.equal(checked.inputBytes, Buffer.byteLength(JSON.stringify(checked.input)))
+    await assert.rejects(server.rpc('previewRunInput', { request: { ...request, confirmedRoute: { provider, model: 'other-model' } } }),
+      /SDK provider or model changed/)
+    const exact = { ...materials.first, text: materials.first.text + 'x'.repeat(2048 - checked.inputBytes) }
+    const atLimit = await server.rpc('previewRunInput', { request: { ...request, materials: [exact] } })
+    assert.equal(atLimit.inputBytes, 2048)
+    assert.ok(atLimit.confirmation)
+    const above = await server.rpc('previewRunInput', { request: { ...request, materials: [{ ...exact, text: exact.text + '汉' }] } })
+    assert.equal(above.inputBytes, 2051)
+    assert.equal(above.confirmation, null)
+    assert.equal(above.input, null)
+    const confirmation = await server.rpc('inspectProject', { projectId: project.id })
+    await assert.rejects(server.rpc('startRun', { request: { ...request, commandId: randomUUID(), confirmation,
+      confirmedInput: checked.confirmation, materials: [{ ...materials.first, text: 'Changed after preview' }] } }), /differs from the Run preview/)
+    assert.equal(modelRequests.length, 0)
+    assert.equal((await server.rpc('detail', ids)).runs.length, 0)
+  }, async () => {
+    const { task, runs } = await server.rpc('detail', ids)
+    const source = runs.at(-1)
+    const request = { ...ids, expectedVersion: task.version, previousRun: source.runId, mode: 'fresh',
+      confirmedRoute: source.route, includePreviousHistory: true, materials: [materials.third] }
+    historyPreview = await server.rpc('previewRunInput', { request })
+    assert.ok(historyPreview.confirmation)
+    assert.equal(historyPreview.input.previousHistory.capturedThroughSeq, source.lastEvent.seq)
+    assert.equal(historyPreview.input.previousHistory.sessionId, source.sessionId)
+    assert.ok(historyPreview.input.previousHistory.omittedBytes > 0)
+    assert.ok(historyPreview.inputBytes <= 2048)
+    await assert.rejects(server.rpc('previewRunInput', { request: { ...request, mode: 'resume' } }), /fresh SDK Session/)
+    const confirmation = await server.rpc('inspectProject', { projectId: ids.projectId })
+    const start = { ...request, commandId: randomUUID(), confirmation, confirmedInput: historyPreview.confirmation }
+    const sourceDir = join(root, 'sessions', source.sessionId)
+    const stored = join(root, 'withheld-reference-source')
+    await rename(sourceDir, stored)
+    try {
+      await assert.rejects(server.rpc('startRun', { request: start }), /original Session is missing/)
+      await writeSessionCopy(stored, sourceDir, source.sessionId, events => events.slice(0, source.lastEvent.seq))
+      await assert.rejects(server.rpc('startRun', { request: start }), /recorded Session position/)
+      await rename(sourceDir, join(root, 'shortened-reference-source'))
+      await writeSessionCopy(stored, sourceDir, source.sessionId, events => events.map(event => event.type === 'assistant/message'
+        ? JSON.parse(JSON.stringify(event).replaceAll('Retain final historical finding', 'History text changed after confirmation'))
+        : event))
+      await assert.rejects(server.rpc('startRun', { request: start }), /differs from the Run preview/)
+      await rename(sourceDir, join(root, 'changed-reference-text'))
+    } finally {
+      await rm(sourceDir, { recursive: true, force: true })
+      await rename(stored, sourceDir)
+    }
+    assert.equal(modelRequests.length, 2)
+    assert.equal((await server.rpc('detail', ids)).runs.length, 2)
+  })
+  const [previous, next, fresh] = (await server.rpc('detail', ids)).runs
+  assert.equal(next.sessionId, previous.sessionId)
+  assert.equal(next.previousCheckpoint.runId, previous.runId)
+  assert.equal(next.previousCheckpoint.receipt, previous.receipt)
+  const firstSpec = await server.rpc('runTaskSpec', { ...ids, runId: previous.runId })
+  const nextArgs = { ...ids, runId: next.runId }
+  const nextSpec = await server.rpc('runTaskSpec', nextArgs)
+  const freshArgs = { ...ids, runId: fresh.runId }
+  const freshSpec = await server.rpc('runTaskSpec', freshArgs)
+  assert.deepEqual(firstSpec.input, checked.input)
+  assert.deepEqual(firstSpec.inputBudget, { inputBytes: checked.inputBytes, maxBytes: checked.maxBytes })
+  assert.deepEqual(nextSpec.input.materials, [materials.second])
+  assert.notEqual(fresh.sessionId, next.sessionId)
+  assert.deepEqual(freshSpec.input, historyPreview.input)
+  assert.equal(modelRequests.length, 3)
+  const userTexts = body => JSON.parse(body).messages.filter(message => message.role === 'user')
+    .flatMap(message => typeof message.content === 'string' ? [message.content] : message.content.filter(block => block.type === 'text').map(block => block.text))
+  assert.ok(userTexts(modelRequests[0]).includes(JSON.stringify(checked.input)))
+  assert.ok(userTexts(modelRequests[1]).includes(JSON.stringify(checked.input)))
+  assert.ok(userTexts(modelRequests[1]).includes(JSON.stringify(nextSpec.input)))
+  assert.deepEqual(userTexts(modelRequests[2]).filter(text => text.startsWith('{"title":')), [JSON.stringify(freshSpec.input)])
+  const archive = await server.rpc('exportBackup', {})
+  await server.stop()
+  await rename(join(root, 'sessions', next.sessionId), join(root, 'archive-source-excluded'))
+  server = await boot(true, join(root, 'run-context-restored'))
+  const altered = JSON.parse(archive)
+  altered.payload.runs.find(run => run.admission.runId === next.runId).admission.confirmedInput.maxBytes++
+  await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(altered) }), /inconsistent Run authorization/)
+  const changed = JSON.parse(archive)
+  changed.payload.runs.find(run => run.admission.runId === fresh.runId).admission.previousHistory.omittedBytes++
+  await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(changed) }), /inconsistent Run authorization/)
+  await server.rpc('restoreBackup', { archive })
+  assert.deepEqual(await server.rpc('runTaskSpec', nextArgs), nextSpec)
+  assert.deepEqual(await server.rpc('runTaskSpec', freshArgs), freshSpec)
+  const detail = await server.rpc('detail', ids)
+  const planned = await server.rpc('planTask', { request: { ...ids, commandId: randomUUID(), expectedVersion: detail.task.version } })
+  await server.stop()
+  const deployment = JSON.parse(await readFile(executionPatch, 'utf8'))
+  deployment[0].config.execution.model = 'deepseek-v4-flash'
+  await writeFile(executionPatch, JSON.stringify(deployment))
+  server = await boot(true, join(root, 'run-context-restored'))
+  const compiled = await server.rpc('previewRunInput', { request: { ...ids, expectedVersion: planned.version, previousRun: fresh.runId,
+    confirmedRoute: { provider: 'deepseek-official', model: 'deepseek-v4-flash' }, includePreviousHistory: true, materials: [] } })
+  assert.equal(compiled.maxBytes, 1024)
+  assert.ok(compiled.confirmation && compiled.inputBytes <= compiled.maxBytes)
+  return { contextBudget: checked.maxBytes, changedInputRejected: true, exactPreviewDispatched: true,
+    originalSessionContinued: true, freshHistorySelected: true, missingAndWrongPositionRejected: true, restored: true,
+    changedHistoryRejected: true, recompiledAfterModelChange: true, modelRequests: modelRequests.length }
 }
 
 async function verifyUpgrade(oldCli) {
@@ -1513,7 +1763,8 @@ async function verifyTeam(projectId) {
   await status(member(key, other, { ...edit, projectId: other, taskId: outside.taskId }), 403)
   await status(member(key, projectId, { ...edit, member: { id, name: 'Owner' } }), 400)
   await status(member(key, projectId, { ...edit, action: 'accepted' }), 400)
-  const methods = ['startRun', 'answerRunInteraction', 'reviewDelivery', 'exportBackup', 'changeMember', 'projectMembers']
+  const methods = ['startRun', 'answerRunInteraction', 'reviewDelivery', 'exportBackup', 'changeMember', 'projectMembers',
+    'executionRoute', 'setProjectMemory', 'previewRunInput']
   for (const name of methods) {
     const method = 'taskboard/' + name
     await status(fetch(new URL('/api/' + method, server.url), { method: 'POST', headers: {
@@ -1764,6 +2015,11 @@ const model = createServer(async (request, response) => {
     response.end(JSON.stringify({ error: { type: 'invalid_request_error', message: 'Deliberate fixture rejection' } }))
     return
   }
+  if (resumeCompacted && requestIndex === 2) {
+    response.writeHead(400, { 'content-type': 'application/json' })
+    response.end(JSON.stringify({ error: { type: 'invalid_request_error', message: 'Input exceeds the model context window' } }))
+    return
+  }
   if (dispatch) await dispatchRelease.promise
   const quoteShell = value => "'" + value.replaceAll("'", "'\\''") + "'"
   let prTool
@@ -1796,7 +2052,10 @@ const model = createServer(async (request, response) => {
   const frames = [
     { type: 'message_start', message: { id: 'dispatch-fixture', model: 'deepseek-v4-pro', usage: { input_tokens: 1, output_tokens: 0 } } },
     { type: 'content_block_start', index: 0, content_block: tool
-      ? { type: 'tool_use', id: `taskboard-${requestIndex}`, name: tool.name, input: {} } : { type: 'text', text: 'Accepted' } },
+      ? { type: 'tool_use', id: `taskboard-${requestIndex}`, name: tool.name, input: {} }
+      : { type: 'text', text: runContextProbe && requestIndex === 1 ? 'First result '.repeat(350)
+        : runContextProbe && requestIndex === 2 ? 'Retain final historical finding'
+          : resumeCompacted && requestIndex === 3 ? compactedContext : 'Accepted' } },
     ...tool ? [{ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(tool.input) } }] : [],
     { type: 'content_block_stop', index: 0 },
     { type: 'message_delta', delta: { stop_reason: tool ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 1 } },
@@ -1823,6 +2082,9 @@ async function writeExecutionPatch(modelEndpoint, patches = [], testPlugin) {
       apiKeyEnv: 'TASKBOARD_REVIEW_TEST_KEY', baseURL: `http://127.0.0.1:${model.address().port}/v1`,
     } } } })
   }
+  if (runContextProbe) overlay.push({ id: 'llm-deepseek', config: { models: [
+    { id: 'deepseek-v4-pro', contextWindow: 2048 }, { id: 'deepseek-v4-flash', contextWindow: 1024 },
+  ] } })
   if (testPlugin) {
     const filename = testPlugin + '.mjs'
     await copyFile(new URL('./' + filename, import.meta.url), join(root, filename))
@@ -2269,7 +2531,7 @@ try {
   if (macosScope) await copyFile(new URL('./taskboard-mac-scope-tool.mjs', import.meta.url), scopeToolPath)
   const sdkPatches = lostReceipt || hostCrashLostReceipt || failedRecovery ? [await lossOfSdkReplyPatch()]
     : hostCrashBeforeReceipt ? [await withholdSdkPromptPatch()] : liveTurnOwnership ? [await prependIndependentPromptPatch()] : []
-  if (parallel || denied || resume || macosScope || hostCrashBeforeReceipt || interactionProbe || disconnectProbe
+  if (parallel || denied || resume || macosScope || hostCrashBeforeReceipt || interactionProbe || disconnectProbe || projectMemoryProbe || runContextProbe
     || missingPreference || nativeExecutor || milestoneProbe || taskToolsProbe || deliveryProbe || browserRunProbe || failedRetryProbe || liveTurnOwnership || prDelivery) {
     const invalid = join(root, 'invalid-approval.yml')
     if (denied) await writeFile(invalid, '- id: approval\n  config:\n    policy: invalid-test-policy\n')
@@ -2742,10 +3004,17 @@ try {
       requirements: { title, priority, acceptance, labels, workflow, description: description + ' and cover the revised plan' } } })
     assert.equal((await server.rpc('detail', ids)).nextMilestone, 1)
     console.log(JSON.stringify({ stages, decisions: before.reviews.map(review => review.verdict), restored: true }))
+  } else if (projectMemoryProbe) {
+    console.log(JSON.stringify(await verifyProjectMemory()))
+  } else if (runContextProbe) {
+    console.log(JSON.stringify(await verifyRunContext()))
   } else if (browserProbe || browserRunProbe) {
     const { verifyTaskboardPage, verifyTaskboardRunPage } = await import('./taskboard-browser.mjs')
-    const verify = browserRunProbe ? verifyTaskboardRunPage : verifyTaskboardPage
-    const result = await verify(server.url, server.cookie, await realpath(projectRoot), noModelReview, coverageReviewProbe, customScript)
+    const directory = await realpath(projectRoot)
+    const result = browserRunProbe
+      ? await verifyTaskboardRunPage(server.url, server.cookie, directory, noModelReview, coverageReviewProbe, customScript,
+        async (projectId, taskId) => (await server.rpc('detail', { projectId, taskId })).runs.at(-1))
+      : await verifyTaskboardPage(server.url, server.cookie, directory)
     if (browserRunProbe) {
       await verifyRestoredScriptCheck()
       if (coverageReviewProbe) await verifyUnconfirmedReviewRecovery()
@@ -2843,7 +3112,7 @@ try {
   } else if (deliveryProbe) {
     console.log(JSON.stringify(await verifyDelivery(server.rpc, projectId, inspected)))
   } else if (resume) {
-    console.log(JSON.stringify(await verifyResume(server.rpc, projectId, inspected, modelRequests)))
+    console.log(JSON.stringify(await verifyResume((method, args) => server.rpc(method, args), projectId, inspected, modelRequests)))
   } else if (denied) {
     const request = await createStartRequest(server.rpc, projectId, inspected, 'Permission must activate before input')
     await server.rpc('startRun', { request })

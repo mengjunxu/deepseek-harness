@@ -3,7 +3,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
 import { projectId, taskId, projectScript, requirements, relations, taskView, memberRole, activityActor } from './member-board.ts'
-import { deliveryRecord, queueRecord, reviewRecord, runRecord, selectedMaterial, slotRecord, workspaceInspection, type DeliveryId, type TaskRunId } from './execution-domain.ts'
+import { deliveryRecord, projectMemoryRecord, projectMemoryText, queueRecord, reviewRecord, runRecord, selectedMaterial, slotRecord,
+  workspaceInspection, type DeliveryId, type TaskRunId } from './execution-domain.ts'
 import type { CommandId, MemberId, ProjectId, TaskId } from './types.ts'
 
 const id = z.uuid()
@@ -35,7 +36,12 @@ export const projectRecord = z.strictObject({
 })
 /** Project creation can only claim an unused identity. */
 export const createProjectCommand = z.strictObject({ commandId, expectedVersion: z.literal(0), project: projectRecord })
-const projectEntry = z.strictObject({ project: projectRecord, commandId, fingerprint: z.string(), order: z.array(taskId).default([]) })
+const projectEntry = z.strictObject({
+  project: projectRecord, commandId, fingerprint: z.string(), order: z.array(taskId).default([]),
+  projectMemory: projectMemoryRecord.optional(),
+})
+/** Optimistic replacement of the operator-maintained project memory. */
+export const projectMemoryUpdate = z.strictObject({ projectId, expectedRevision: z.int().nonnegative(), text: projectMemoryText })
 /** Scope and optimistic concurrency fields admitted on every task write. */
 export const command = z.strictObject({ commandId, projectId, taskId, expectedVersion: version })
 /** Read at most the requested number of activities after a task-scoped checkpoint. */
@@ -53,6 +59,9 @@ export const startCommand = command.extend({
   retainCodelyHistory: z.literal(true).optional(),
   nativeExecutor: z.enum(['codex', 'codely']).optional(),
   confirmedScript: projectScript.optional(),
+  confirmedProjectMemoryRevision: z.int().positive().optional(),
+  confirmedInput: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  includePreviousHistory: z.literal(true).optional(),
   confirmedRoute: z.strictObject({ provider: text, model: text }).optional(),
   whenReady: z.literal(true).optional(),
   mode: z.enum(['fresh', 'resume']).default('fresh'),
@@ -60,6 +69,11 @@ export const startCommand = command.extend({
   confirmation: workspaceInspection.nullable(),
   materials: z.array(selectedMaterial),
 })
+/** Read-only SDK preview uses the same normalization as the start command. */
+export const runPreviewRequest = startCommand.pick({
+  projectId: true, taskId: true, expectedVersion: true, confirmedRoute: true, confirmedProjectMemoryRevision: true,
+  mode: true, previousRun: true, materials: true, includePreviousHistory: true,
+}).required({ confirmedRoute: true })
 /** Full replacement of editable requirements. */
 export const requirementsCommand = command.extend({ requirements })
 /** Project-local destination of a card move. */

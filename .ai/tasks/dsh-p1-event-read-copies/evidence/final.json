@@ -1,0 +1,171 @@
+{
+  "runtime": "Node v26.5.0 macOS arm64",
+  "fixture": "synthetic user events, 11 warm samples per operation",
+  "sessionQueryArtifactSha256": "f584f757030b7abe532fa92f9d3340433d646acfb797717066bcb1b37598f1fd",
+  "measurements": [
+    {
+      "events": 24,
+      "results": {
+        "window": {
+          "sha256": "fb155b24c25ec0fd0e0d0e3fc2ddf7709455207578e9b54eb533415b50110b9a",
+          "ms": [
+            0.139,
+            0.08,
+            0.065,
+            0.08,
+            0.056,
+            0.064,
+            0.062,
+            0.062,
+            0.063,
+            0.067,
+            0.05
+          ],
+          "median": 0.064,
+          "retainedHeapDelta": -10888
+        },
+        "records": {
+          "sha256": "11cf9a37b57690be420792ab8f0169070710b13e9ae21f6d58d20897bc968e3a",
+          "ms": [
+            0.068,
+            0.039,
+            0.029,
+            0.176,
+            0.044,
+            0.028,
+            0.032,
+            0.035,
+            0.028,
+            0.023,
+            0.02
+          ],
+          "median": 0.032,
+          "retainedHeapDelta": 14352
+        },
+        "filter": {
+          "sha256": "2e6a0a13a7469e147098a1a2c9dc6d9bb82958c42c168a83a9d8645703c7bb13",
+          "ms": [
+            0.065,
+            0.047,
+            0.039,
+            0.033,
+            0.03,
+            0.03,
+            0.114,
+            0.049,
+            0.04,
+            0.027,
+            0.023
+          ],
+          "median": 0.039,
+          "retainedHeapDelta": 31280
+        },
+        "trace": {
+          "sha256": "e73ad5e96ef2cd3ee38a75de47d88cd007bd9c15f0d5c473b6aa7d129613003d",
+          "ms": [
+            0.058,
+            0.034,
+            0.024,
+            0.024,
+            0.021,
+            0.022,
+            0.02,
+            0.021,
+            0.025,
+            0.023,
+            0.02
+          ],
+          "median": 0.023,
+          "retainedHeapDelta": 13568
+        }
+      }
+    },
+    {
+      "events": 6000,
+      "results": {
+        "window": {
+          "sha256": "157bfaa4ac8bcd8140f8191c2ad0c058d4db1df54dcfed0000a78ff0ff92d406",
+          "ms": [
+            0.206,
+            0.065,
+            0.05,
+            0.049,
+            0.046,
+            0.047,
+            0.053,
+            0.054,
+            0.066,
+            0.087,
+            0.06
+          ],
+          "median": 0.054,
+          "retainedHeapDelta": 19312
+        },
+        "records": {
+          "sha256": "aed4b95e55906d9d6c1ea5546da4af980435be4ffdc5e553e4f66fb4d1497bfe",
+          "ms": [
+            1.234,
+            0.786,
+            0.681,
+            0.643,
+            0.764,
+            0.527,
+            0.65,
+            0.485,
+            0.503,
+            0.468,
+            0.648
+          ],
+          "median": 0.648,
+          "retainedHeapDelta": 560248
+        },
+        "filter": {
+          "sha256": "ae703e798ffd092aef06bcbabc9d913eef9860d51916296237e6837fefd4129e",
+          "ms": [
+            2.176,
+            1.91,
+            2.237,
+            2.726,
+            1.514,
+            1.507,
+            1.503,
+            2.369,
+            2.164,
+            1.51,
+            1.632
+          ],
+          "median": 1.91,
+          "retainedHeapDelta": 792184
+        },
+        "trace": {
+          "sha256": "ca41be1d05b47614780a51a9abaf1bacbffe15332b34dd04066da43da634070e",
+          "ms": [
+            0.942,
+            0.944,
+            0.723,
+            0.688,
+            0.715,
+            0.64,
+            0.58,
+            0.57,
+            0.601,
+            0.447,
+            0.437
+          ],
+          "median": 0.64,
+          "retainedHeapDelta": 13288
+        }
+      }
+    }
+  ],
+  "comparison": "Set fixture timestamps to zero and normalize generated message UUIDs before hashing.",
+  "sameNormalizedOutput": true,
+  "tests": {
+    "package": 222,
+    "downstream": 273,
+    "keylessSnapshots": 3,
+    "docsQuick": 20,
+    "webBuilt": 4
+  },
+  "officialBuildSessionQueryArtifactSha256": "f584f757030b7abe532fa92f9d3340433d646acfb797717066bcb1b37598f1fd"
+}

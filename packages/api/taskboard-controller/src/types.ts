@@ -62,6 +62,12 @@ export interface TaskboardProject {
   configurationRef?: string | undefined
 }
 
+/** Operator-maintained project context, with a revision retained when cleared. */
+export interface TaskboardProjectMemory {
+  revision: number
+  text: string
+}
+
 /** Facts displayed before an operator confirms execution. */
 export interface WorkspaceInspection {
   directory: string
@@ -140,6 +146,7 @@ export type NativeTaskExecutor = 'codex' | 'codely'
 export interface TaskboardExecutionRoute {
   nativeExecutors?: NativeTaskExecutor[] | undefined
   projectScript?: ProjectScript | undefined
+  projectMemory?: TaskboardProjectMemory | undefined
   state: 'unconfigured' | 'disabled' | 'configured'
   provider: string | null
   model: string | null
@@ -262,6 +269,12 @@ export interface TaskStartCommand extends TaskCommand {
   /** Provider and model shown for confirmation, when supplied by the caller. */
   confirmedRoute?: TaskboardSdkRoute | undefined
   confirmedScript?: ProjectScript | undefined
+  /** Include the current project memory only if this confirmed revision still matches it. */
+  confirmedProjectMemoryRevision?: number | undefined
+  /** Digest returned by the preview for the exact SDK input, route and predecessor. */
+  confirmedInput?: string | undefined
+  /** Include a bounded text excerpt from the preceding Run when opening a fresh SDK Session. */
+  includePreviousHistory?: true | undefined
   /** Permit exactly one fresh isolated Run once its blockers are accepted. */
   whenReady?: true | undefined
   mode?: 'fresh' | 'resume'
@@ -276,6 +289,35 @@ export interface TaskInputMaterial {
   text: string
 }
 
+/** Task and selected context to resolve before authorizing an SDK Run. */
+export type TaskRunPreviewRequest = Pick<TaskStartCommand,
+  'projectId' | 'taskId' | 'expectedVersion' | 'confirmedProjectMemoryRevision' | 'includePreviousHistory' | 'mode' | 'previousRun' | 'materials'
+> & { confirmedRoute: TaskboardSdkRoute }
+
+/** Text retained from one verified predecessor Session prefix for a fresh Run. */
+export interface TaskRunHistoryExcerpt {
+  notice: string
+  runId: TaskRunId
+  sessionId: SessionId
+  capturedThroughSeq: SessionSeq
+  formatVersion: number
+  replaceGeneration: number
+  omittedMessages: number
+  omittedBytes: number
+  conversation: { role: 'user' | 'assistant'; text: string }[]
+}
+
+/** Exact new SDK input and its budget before queue admission. */
+export interface TaskRunInputPreview {
+  /** Null when the message exceeds the budget. */
+  input: TaskRunInputSnapshot | null
+  previousCheckpoint: TaskRunCheckpoint | null
+  inputBytes: number
+  maxBytes: number
+  /** Null when the input exceeds the budget and cannot be confirmed. */
+  confirmation: string | null
+}
+
 /** Immutable task content used for the SDK user message. */
 export interface TaskRunInputSnapshot {
   title: string
@@ -287,6 +329,9 @@ export interface TaskRunInputSnapshot {
   milestone?: number
   acceptance: string[]
   reviewFeedback: string | null
+  /** Project memory selected when this Run was admitted. */
+  projectMemory?: TaskboardProjectMemory
+  previousHistory?: TaskRunHistoryExcerpt
   materials: TaskInputMaterial[]
 }
 
@@ -309,6 +354,8 @@ export interface RunTaskSpec {
   route: TaskboardSdkRoute | null
   authorization: TaskRunAuthorization | null
   previousCheckpoint: TaskRunCheckpoint | null
+  /** Captured limit and message size for a Run admitted from an SDK input preview. */
+  inputBudget?: { inputBytes: number; maxBytes: number }
   input: TaskRunInputSnapshot
 }
 

@@ -1,0 +1,36 @@
+{
+  "checkedAt": "2026-12-01T12:09:29+08:00",
+  "platform": "macOS arm64",
+  "installedVersion": "0.1.7-rc.2",
+  "artifactManifestSha256": "ec3f7cd6077d0ebd9285126969dae4a5a1b09332b56aba08cb98df25b5f66b1f",
+  "loopback": true,
+  "fixtureSha256": {
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "4662c76eb8902d1881ead49a991f6efe6fb7842616a4dcc7b36aa4d4b99d1dc0",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "0a420423436fb6a3e29eaca38c6ebfeb69e2bca6edd7b673c4f567ce5d9b3bca",
+    "scripts/release/verify-packed-install.ts": "f49114c083f45a69d9ab90ae143b011faef9f1c95d3dee12d3ebeeddb0487c25"
+  },
+  "exitCode": 0,
+  "results": [
+    {
+      "failedInputRetained": true,
+      "freshRetryLinked": true,
+      "modelRequests": 4,
+      "provider": "openai",
+      "model": "gpt-5.4-mini",
+      "endpoint": "/v1/responses",
+      "independentBrowserTasks": 2,
+      "independentSessions": 2,
+      "sharedCredentialVerified": true,
+      "credentialAbsentFromSpecsAndBackup": true
+    },
+    {
+      "failedInputRetained": true,
+      "freshRetryLinked": true,
+      "modelRequests": 2,
+      "recoveredFailure": {
+        "code": "INVALID_REQUEST",
+        "status": 400
+      }
+    }
+  ]
+}

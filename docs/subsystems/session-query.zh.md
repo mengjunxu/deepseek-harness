@@ -50,6 +50,10 @@ interface SessionSurfaceSnapshot {
   inheritedEventCount: SessionLogOffset
   /** Highest raw-log seq included in the observation, or `null` for an empty log. */
   capturedThroughSeq: OptionalSessionSeq
+  /** Count of positional surface replacements in the captured prefix. */
+  replaceGeneration: number
+  /** Latest recorded request context at the captured position, or `null` if none was logged. */
+  lastRequestContext: SessionEvent<'request/context'> | null
   /** Cloned events active at the captured position, in model-history order. */
   events: SurfaceEvent[]
 }
@@ -472,7 +476,7 @@ async filterEvents( sessionId: SessionId, filters: readonly SessionEventResultFi
  * Read the ordered surface events at the current or a recorded log position.
  * @param sessionId - live-preferred session id to read.
  * @param throughSeq - inclusive event position, null for an empty prefix, or omitted for the latest position.
- * @returns cloned header, folded surface events, and the last sequence included in the capture.
+ * @returns detached header, position, folded surface and recorded request context from the same log prefix.
  * @throws when the source, requested event, or valid surface cannot be read.
  */
 async readSurface(sessionId: SessionId, throughSeq?: OptionalSessionSeq): Promise<SessionSurfaceSnapshot>

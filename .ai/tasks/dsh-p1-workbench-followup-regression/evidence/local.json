@@ -1,0 +1,30 @@
+{
+  "checkedAt": "2026-12-01T12:07:58+08:00",
+  "platform": "macOS arm64",
+  "controllerTests": 42,
+  "webTests": 6,
+  "installedValidationExitCode": 0,
+  "installedValidation": [
+    {
+      "trackedCheckPassed": true,
+      "modelReviewRequested": false,
+      "acceptedByOperator": true
+    },
+    {
+      "startedFromBrowser": true,
+      "answeredAndApproved": true,
+      "diffAndWaiver": true,
+      "humanAcceptance": true
+    },
+    {
+      "sdkExitedFirst": true,
+      "detachedMemberHeldLease": true,
+      "ranNextAfterScopeExit": true
+    }
+  ],
+  "fixtureSha256": {
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "4662c76eb8902d1881ead49a991f6efe6fb7842616a4dcc7b36aa4d4b99d1dc0",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "0a420423436fb6a3e29eaca38c6ebfeb69e2bca6edd7b673c4f567ce5d9b3bca",
+    "scripts/release/verify-packed-install.ts": "f49114c083f45a69d9ab90ae143b011faef9f1c95d3dee12d3ebeeddb0487c25"
+  }
+}

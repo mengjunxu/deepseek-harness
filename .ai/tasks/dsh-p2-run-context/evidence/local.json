@@ -1,0 +1,23 @@
+{
+  "checkedAt": "2026-12-02T17:17:04+08:00",
+  "platform": "macOS arm64",
+  "modelEndpoints": "loopback",
+  "artifactSha256": {
+    "packages/api/taskboard-controller/lib/index.js": "fcd458769d7a6ba037610f709aa4f574df36d00e33f49a7ed41efdc847f162ad",
+    "packages/client/ui-taskboard/lib/client.js": "45b3eff0da63b8e483136b6a227bdde24738b46647c3eba351d89b752d7d0398"
+  },
+  "checks": {
+    "officialBuild": "PASS",
+    "controllerCases": 43,
+    "builtWebCases": 7,
+    "sdkSnapshotCases": 3,
+    "documentationGates": 42
+  },
+  "contextFixture": {
+    "maxBytes": 2048,
+    "modelRequests": 2,
+    "changedInputRejected": true,
+    "originalSessionContinued": true,
+    "backupRestored": true
+  }
+}

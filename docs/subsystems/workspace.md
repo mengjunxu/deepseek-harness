@@ -331,6 +331,22 @@ async prepareWorkspace(owner: RuntimeBinding, plan?: TaskWorkspacePlan): Promise
 @Remote async createProject(request: ProjectCreateCommand): Promise<TaskboardProject>
 
 /**
+ * Replace the project’s operator-written context using the last observed revision.
+ * @param projectId - project whose memory is being edited.
+ * @param expectedRevision - observed revision, or zero for a project without memory.
+ * @param text - new content, or an empty value to clear it.
+ * @returns the committed memory revision and text.
+ */
+@Remote setProjectMemory(projectId: ProjectId, expectedRevision: number, text: string): Promise<TaskboardProjectMemory>
+
+/**
+ * Prepare the exact new SDK message without queuing or opening a Session.
+ * @param request - task version, route, predecessor and explicitly selected text.
+ * @returns the input, recovery point, budget and confirmation digest when the message fits.
+ */
+@Remote async previewRunInput(request: TaskRunPreviewRequest): Promise<TaskRunInputPreview>
+
+/**
  * Queue a confirmed task snapshot and a Host-selected SDK route, with an explicit Session continuation option.
  * @param request - operator command, directory selection and explicit materials.
  * @returns the original queue receipt and Run ID on equivalent replays.

@@ -1,0 +1,76 @@
+{
+  "artifactSha256": "e276d3b5adbe4b242eff683341fc82c901cc0717b5134f80d24041f1458c3166",
+  "keylessSessionReferenceOutputMatched": true,
+  "sampleNote": "Local run while documentation checks were active",
+  "measurement": {
+    "events": 6000,
+    "projectedTextBytes": 3403890,
+    "outputSha256": "1f497d6eccbc5a9f4a8ed0b787519b057e4084a3c62d46efb12ef05c1050254d",
+    "promptSha256": "032caa8ba66fd0119a1c31d4548dfe191fd4037d835980de158a14b44cf03319",
+    "stats": {
+      "compacted": false,
+      "originalMessages": 6000,
+      "retainedMessages": 103,
+      "omittedMessages": 5897,
+      "omittedBytes": 3345795,
+      "truncated": true
+    },
+    "current": {
+      "ms": [
+        18.963,
+        20.833,
+        18.377,
+        19.842,
+        21.575,
+        19.65,
+        23.109,
+        19.629,
+        18.705,
+        20.205,
+        20.212
+      ],
+      "median": 19.842,
+      "retainedHeapDelta": 6407272
+    },
+    "historical": {
+      "ms": [
+        0.358,
+        0.22,
+        0.213,
+        0.203,
+        0.233,
+        0.201,
+        0.208,
+        0.248,
+        0.255,
+        0.215,
+        0.202
+      ],
+      "median": 0.215,
+      "retainedHeapDelta": 17208
+    },
+    "preparation": {
+      "ms": [
+        30.337,
+        28.709,
+        30.15,
+        27.504,
+        28.864,
+        29.561,
+        27.645,
+        28.566,
+        29.422,
+        27.8,
+        28.421
+      ],
+      "median": 28.709,
+      "retainedHeapDelta": 193096
+    }
+  },
+  "tests": {
+    "package": 222,
+    "browser": 6,
+    "keylessSnapshots": 2,
+    "docSync": 42
+  }
+}

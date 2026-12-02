@@ -77,6 +77,16 @@ it('reopens the confirmed Session and uses a new Session when changing workspace
   })
 })
 
+it('continues the confirmed SDK Session after context overflow and retains the original Run input', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--resume-compacted'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({
+    continuedOriginalSession: true, distinctRuns: true, modelRequests: 6, freshMaterialsOnly: true,
+    staleLocalSessionRejected: true, missingSessionRejected: true,
+    contextOverflowRecovered: true, originalRunPreserved: true, continuedAfterRestart: true,
+  })
+})
+
 it.skipIf(process.platform !== 'darwin')('keeps the SDK error and creates a linked Run on explicit retry', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--failed-retry'], { timeout: 100_000 })
@@ -220,6 +230,21 @@ it.skipIf(process.platform !== 'darwin')('runs an SDK task, handles native reque
   expect(JSON.parse(stdout)).toEqual({ startedFromBrowser: true, answeredAndApproved: true, diffAndWaiver: true, humanAcceptance: true })
 })
 
+it.skipIf(process.platform !== 'darwin')('selects a project memory revision for one Run and restores its saved input', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--project-memory'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({ selectedRevision: 2, staleRejected: true, excludedByDefault: true, projectScope: true,
+    multibyteLimit: true, committedSnapshotRestored: true, modelRequests: 2 })
+})
+
+it.skipIf(process.platform !== 'darwin')('confirms budgeted SDK input before a new Run and original Session continuation', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--run-context'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({ contextBudget: 2048, changedInputRejected: true, exactPreviewDispatched: true,
+    originalSessionContinued: true, freshHistorySelected: true, missingAndWrongPositionRejected: true, restored: true,
+    changedHistoryRejected: true, recompiledAfterModelChange: true, modelRequests: 3 })
+})
+
 it.skipIf(process.platform !== 'darwin')('requires human acceptance to advance a milestone and restores its stage history', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--milestone-plan'], { timeout: 100_000 })
@@ -248,7 +273,7 @@ it.skipIf(process.platform !== 'darwin')('reconciles two active SDK process scop
 it('limits named team members to current project roles across browser writes, key replacement and restart', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--team'], { timeout: 100_000 })
-  expect(JSON.parse(stdout)).toEqual({ browserRoles: ['operator', 'viewer', 'editor'], deniedOperatorMethods: 6, scopedProjects: 2,
+  expect(JSON.parse(stdout)).toEqual({ browserRoles: ['operator', 'viewer', 'editor'], deniedOperatorMethods: 9, scopedProjects: 2,
     concurrentEditors: 2, staleEditRejected: true, restoredAccounts: 0, attributedEdits: 4, replayedComments: 0,
     rotatedAndRevoked: true, restarted: true, backupExcludedCredentials: true })
 })

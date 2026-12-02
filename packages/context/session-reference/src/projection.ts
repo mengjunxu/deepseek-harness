@@ -35,7 +35,7 @@ export interface ReferenceRetentionStats {
 }
 
 /** Project current user/assistant conversation while excluding tools, reasoning, and injected context. */
-function projectSessionConversation(snapshot: SessionSurfaceSnapshot): ProjectedItem[] {
+function projectSessionConversation(snapshot: Pick<SessionSurfaceSnapshot, 'events'>): ProjectedItem[] {
   const conversation: ProjectedItem[] = []
   for (const event of snapshot.events) {
     switch (event.type) {
@@ -64,47 +64,38 @@ function projectSessionConversation(snapshot: SessionSurfaceSnapshot): Projected
 }
 
 /**
- * Fit one projected snapshot into an exact rendered JSON-object byte cap.
- * @param snapshot - current-surface source observation.
- * @param label - host-provided display label serialized with the source.
- * @param maxBytes - maximum UTF-8 bytes for the serialized data object.
- * @returns full projected data, retained preview and stats, or `undefined` when fixed data cannot fit.
+ * Retain text from a captured surface within the serialized conversation array budget.
+ * @param snapshot - ordered surface from the source log.
+ * @param maxBytes - UTF-8 cap for the tag-safe JSON array.
+ * @returns retained and full conversations with their omission facts, or undefined if the cap cannot fit the array.
  */
-export function retainReferencedSession(
-  snapshot: SessionSurfaceSnapshot,
-  label: string,
+export function retainSessionConversation(
+  snapshot: Pick<SessionSurfaceSnapshot, 'events'>,
   maxBytes: number,
-): { data: ReferencedSessionData; fullData: ReferencedSessionData; stats: ReferenceRetentionStats } | undefined {
+): {
+  conversation: ReferencedConversationItem[]
+  fullConversation: ReferencedConversationItem[]
+  stats: ReferenceRetentionStats
+} | undefined {
   const original = projectSessionConversation(snapshot)
-  const retained = original.map(item => ({ ...item }))
+  const retained: ProjectedItem[] = []
   let omittedMessages = 0
   let droppedOmittedBytes = 0
-  const data = (): ReferencedSessionData => ({
-    sessionId: snapshot.session.id,
-    label,
-    cwd: snapshot.session.cwd ?? null,
-    capturedThroughSeq: snapshot.capturedThroughSeq === null
-      ? null
-      : SessionSeq(snapshot.capturedThroughSeq),
-    conversation: retained.map(({ role, text }) => ({ role, text })),
-  })
-  const fullData = data()
-  const size = (): number => Buffer.byteLength(stringifyTagSafeJson(data()), 'utf8')
-
-  while (size() > maxBytes) {
-    const newestIndex = retained.length - 1
-    const dropIndex = retained.findIndex((item, index) => !item.checkpoint && index !== newestIndex)
-    if (dropIndex < 0) break
-    const removed = retained.splice(dropIndex, 1)[0]
-    /* v8 ignore next 3 -- dropIndex came from this exact array and is non-negative. */
-    if (removed === undefined) {
-      throw new Error('session-reference retention selected a missing message')
+  const conversation = (items: readonly ProjectedItem[]): ReferencedConversationItem[] => items.map(({ role, text }) => ({ role, text }))
+  const fullConversation = conversation(original)
+  let remainingBytes = Buffer.byteLength(stringifyTagSafeJson(fullConversation), 'utf8')
+  for (const [index, item] of original.entries()) {
+    if (remainingBytes > maxBytes && !item.checkpoint && index < original.length - 1) {
+      // The newest item stays, so eviction always removes one comma as well.
+      remainingBytes -= Buffer.byteLength(stringifyTagSafeJson({ role: item.role, text: item.text }), 'utf8') + 1
+      omittedMessages += 1
+      droppedOmittedBytes += Buffer.byteLength(item.originalText, 'utf8')
+    } else {
+      retained.push(item)
     }
-    omittedMessages += 1
-    droppedOmittedBytes += Buffer.byteLength(removed.originalText, 'utf8')
   }
 
-  while (size() > maxBytes) {
+  while (remainingBytes > maxBytes) {
     let longestIndex = -1
     let longestBytes = 0
     for (const [index, item] of retained.entries()) {
@@ -115,7 +106,7 @@ export function retainReferencedSession(
       }
     }
     if (longestIndex < 0 || longestBytes === 0) return undefined
-    const overflow = size() - maxBytes
+    const overflow = remainingBytes - maxBytes
     const target = Math.max(0, longestBytes - overflow)
     const item = retained[longestIndex]
     /* v8 ignore next 3 -- longestIndex was selected from this exact array's entries. */
@@ -126,14 +117,15 @@ export function retainReferencedSession(
     /* v8 ignore next -- strictly lowering the byte target must change a complete-string retention result. */
     if (shortened.text === retained[longestIndex]?.text) return undefined
     retained[longestIndex] = { ...item, text: shortened.text, omittedBytes: shortened.omittedBytes }
+    remainingBytes = Buffer.byteLength(stringifyTagSafeJson(conversation(retained)), 'utf8')
   }
 
   const compacted = original.some(item => item.checkpoint)
   const retainedOmittedBytes = retained.reduce((sum, item) => sum + item.omittedBytes, 0)
   const omittedBytes = retainedOmittedBytes + droppedOmittedBytes
   return {
-    data: data(),
-    fullData,
+    conversation: conversation(retained),
+    fullConversation,
     stats: {
       compacted,
       originalMessages: original.length,
@@ -143,6 +135,29 @@ export function retainReferencedSession(
       truncated: omittedMessages > 0 || omittedBytes > 0,
     },
   }
+}
+
+/**
+ * Fit one projected snapshot into an exact rendered JSON-object byte cap.
+ * @param snapshot - current-surface source observation.
+ * @param label - host-provided display label serialized with the source.
+ * @param maxBytes - maximum UTF-8 bytes for the serialized data object.
+ * @returns full projected data, retained preview and stats, or undefined when fixed data cannot fit.
+ */
+export function retainReferencedSession(
+  snapshot: SessionSurfaceSnapshot,
+  label: string,
+  maxBytes: number,
+): { data: ReferencedSessionData; fullData: ReferencedSessionData; stats: ReferenceRetentionStats } | undefined {
+  const { session, capturedThroughSeq } = snapshot
+  const fixed: ReferencedSessionData = {
+    sessionId: session.id, label, cwd: session.cwd ?? null,
+    capturedThroughSeq: capturedThroughSeq === null ? null : SessionSeq(capturedThroughSeq), conversation: [],
+  }
+  const overhead = Buffer.byteLength(stringifyTagSafeJson(fixed), 'utf8') - 2
+  const retained = retainSessionConversation(snapshot, maxBytes - overhead)
+  return retained && { data: { ...fixed, conversation: retained.conversation },
+    fullData: { ...fixed, conversation: retained.fullConversation }, stats: retained.stats }
 }
 
 function textContent(content: readonly { type: string; text?: string }[]): string {

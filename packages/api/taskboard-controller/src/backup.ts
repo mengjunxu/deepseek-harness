@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { checkRelations } from './relations.ts'
 import { startCommand, taskboardDomain, type TaskRecord } from './domain.ts'
 import { operatorStartFingerprint, reviewFingerprint } from './execution.ts'
+import { matchesInputConfirmation } from './run-input.ts'
 import { continuesSession, matchesWorkspace, runAuthorization, runExitObservation, validationResults, verifyCriteria,
   verifyNativeSuccessor, verifyReviewEvidence, verifyReturnAssessment, verifyProjectCheck,
   type SavedTaskRun, type TaskDelivery, type TaskReview, type TaskRun } from './execution-domain.ts'
@@ -105,9 +106,14 @@ function validateRunHistory(task: TaskRecord, runs: ReadonlyMap<TaskRunId, Saved
         ...(current.authorization.retainCodelyHistory && { retainCodelyHistory: true }),
         ...(current.authorization.persistNativeThread && { persistNativeThread: true }),
         ...(current.authorization.executor !== 'dsh-sdk' && { nativeExecutor: current.authorization.executor }),
-        confirmation: run.workspacePlan.confirmation, ...(current.projectScript && { confirmedScript: current.projectScript }), ...current.authorization.routeSelection === 'operator-confirmed'
+        confirmation: run.workspacePlan.confirmation, ...(current.projectScript && { confirmedScript: current.projectScript }),
+        ...(current.projectMemory && { confirmedProjectMemoryRevision: current.projectMemory.revision }),
+        ...(current.previousHistory && { includePreviousHistory: true }),
+        ...(current.confirmedInput && { confirmedInput: current.confirmedInput.digest }), ...current.authorization.routeSelection === 'operator-confirmed'
           && { confirmedRoute: { provider: current.session.provider, model: current.model } } })
-      if (operatorStartFingerprint(request) !== run.admissionFingerprint) throw new Error('backup has inconsistent Run authorization')
+      if (operatorStartFingerprint(request) !== run.admissionFingerprint || !matchesInputConfirmation(run)) {
+        throw new Error('backup has inconsistent Run authorization')
+      }
     }
     admitted.add(current.runId)
     if (run.generation !== null) latest = run
@@ -201,8 +207,14 @@ function validateRelations(snapshot: Payload): void {
       throw new Error('backup Run input does not match its requirements revision')
     }
     const prior = a.previousRun ? runs.get(a.previousRun) : undefined
-    if (!isDeepStrictEqual(a.projectScript, projects.get(a.projectId)?.project.projectScript) || (a.projectScript && !a.authorization)) {
+    const project = projects.get(a.projectId)
+    if (!isDeepStrictEqual(a.projectScript, project?.project.projectScript) || (a.projectScript && !a.authorization)) {
       throw new Error('backup has inconsistent project script authorization')
+    }
+    const memory = project?.projectMemory
+    if (a.projectMemory && (!memory || a.projectMemory.revision > memory.revision
+      || (a.projectMemory.revision === memory.revision && a.projectMemory.text !== memory.text))) {
+      throw new Error('backup has inconsistent project memory')
     }
     if (run.workspacePlan && !matchesWorkspace(run.workspacePlan, a.workspace)) throw new Error('backup Run workspace differs from its plan')
     const queued = run.state === 'queued'

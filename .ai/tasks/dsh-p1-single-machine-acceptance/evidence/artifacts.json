@@ -1,0 +1,25 @@
+{
+  "version": "0.1.7-rc.2",
+  "platform": "macOS arm64",
+  "families": {
+    "dsh": {
+      "tarballs": 323,
+      "manifestSha256": "5e090a0a5d0a4bd5ba88cac0d593bc7e615357ebf8212c2065db0ad1fd1bbc38"
+    },
+    "vendor": {
+      "tarballs": 9,
+      "manifestSha256": "5c9bef0fe93422203e2039eab0c898f9130c73477016533dc7ece91508ce5626"
+    },
+    "native": {
+      "tarballs": 2,
+      "manifestSha256": "d610135e261894b92837fd8ac29cbe1b46cfd62cf080ab8aac13b5d4575c3866"
+    }
+  },
+  "selectedTarballsSha256": {
+    "deepseek-ai-dsh-0.1.7-rc.2.tgz": "6bf933587d93435077708a0fc525b175c3f720775bd1a5f3f819a27d3321d81b",
+    "deepseek-ai-dsh-api-taskboard-controller-0.1.7-rc.2.tgz": "3ea0f0ca75c0df3978ef9d7573b9edb5de62eba42c96b38daf617a3fe8195c4e",
+    "deepseek-ai-dsh-client-ui-taskboard-0.1.7-rc.2.tgz": "7ecc4ffc3c6397e33a636eebc1e8ed6738d2046c65b91ef2c5a0882d2a986a7d",
+    "deepseek-ai-dsh-session-query-0.1.7-rc.2.tgz": "aa427b7aa4d0395299b809af8d54cca15e961d64d7fad9d4d0aed74926f3cebe",
+    "deepseek-ai-dsh-session-reference-0.1.7-rc.2.tgz": "df211e7c1a11211de0bb6326089583c0c9169dc4c5073a5beb3ee115dc6ce3ec"
+  }
+}

@@ -95,6 +95,9 @@ export function apply(ctx: Context): void {
         await requireValue(remote.createProject({ commandId: commandId(), expectedVersion: 0, project: { ...project, id } }))
       }, { projectId: id, taskId: null })
     },
+    saveProjectMemory(projectId, revision, text) {
+      return source.mutate(async () => { await requireValue(remote.setProjectMemory(projectId, revision, text)) })
+    },
     saveTask(projectId, task, requirements) {
       const taskId = task?.id ?? randomUUID() as TaskId
       const request = { commandId: commandId(), projectId, taskId, expectedVersion: task?.version ?? 0, requirements }
@@ -124,6 +127,7 @@ export function apply(ctx: Context): void {
       if (resume && previous) return requireValue(remote.inspectPriorWorkspace(task.projectId, task.id, previous.runId))
       return requireValue(remote.inspectProject(task.projectId))
     },
+    previewRunInput: request => requireValue(remote.previewRunInput(request)),
     startRun(task, input) {
       return source.mutate(async () => { await requireValue(remote.startRun({ ...taskCommand(task), ...input })) })
     },

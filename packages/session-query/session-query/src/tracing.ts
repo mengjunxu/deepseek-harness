@@ -15,13 +15,13 @@ import type {
   SessionLineageNode,
   SessionLineageTrace,
   SessionRecord,
+  SessionSurfaceSnapshot,
 } from './types.ts'
 
 interface EventLogAnalysis {
   records: SessionEventRecord[]
   replacedBy: Map<SessionSeq, SessionSeq>
   replacedEventSeqs: Map<SessionSeq, SessionSeq[]>
-  currentSeqs: SessionSeq[]
 }
 
 /**
@@ -38,27 +38,28 @@ export function eventRecords(
 }
 
 /**
- * Fold and return the current model surface after validating the whole log.
+ * Fold and return the current model surface after validating the selected log.
  * @param sessionId - owner used in query diagnostics.
  * @param events - detached raw event log from one corpus observation.
- * @returns detached current surface events in folded order.
+ * @returns detached current surface events in folded order and their replacement generation.
  */
-export function currentSurfaceEvents(
+export function currentSurface(
   sessionId: SessionId,
   events: readonly SessionEvent[],
-): SurfaceEvent[] {
-  const analysis = analyzeEventLog(sessionId, events)
-  return analysis.currentSeqs.map((seq) => {
+): Pick<SessionSurfaceSnapshot, 'events' | 'replaceGeneration'> {
+  const { nodes, replacements } = validatedSurface(events)
+  const surfaceEvents = nodes.map((seq): SurfaceEvent => {
     const event = events[seq]
-    /* v8 ignore next 6 -- analyzeEventLog validated contiguous seqs and foldSurface returned only surface-event seqs. */
+    /* v8 ignore next 6 -- The fold validated contiguous seqs and returned only surface-event seqs. */
     if (event === undefined || event.seq !== seq || !isSurfaceEvent(event)) {
       throw new SessionQueryError(
-        `invalid session surface: current node ${seq} is not a surface event`,
+        `invalid session surface: current node ${seq} is not a surface event in session "${sessionId}"`,
         'SESSION_QUERY_INVALID_SURFACE',
       )
     }
     return snapshotSessionEvent(event)
   })
+  return { events: surfaceEvents, replaceGeneration: replacements.length }
 }
 
 /**
@@ -178,13 +179,9 @@ export function traceSession(
   }
 }
 
-function analyzeEventLog(
-  sessionId: SessionId,
-  events: readonly SessionEvent[],
-): EventLogAnalysis {
-  let folded: ReturnType<typeof foldSurface>
+function validatedSurface(events: readonly SessionEvent[]): ReturnType<typeof foldSurface> {
   try {
-    folded = foldSurface(events, currentSessionMessageProjections)
+    return foldSurface(events, currentSessionMessageProjections)
   } catch (error: unknown) {
     throw new SessionQueryError(
       /* v8 ignore next -- foldSurface throws Error instances */
@@ -193,6 +190,13 @@ function analyzeEventLog(
       { cause: error },
     )
   }
+}
+
+function analyzeEventLog(
+  sessionId: SessionId,
+  events: readonly SessionEvent[],
+): EventLogAnalysis {
+  const folded = validatedSurface(events)
   const current = new Set(folded.nodes)
   const replacedBy = new Map<SessionSeq, SessionSeq>()
   const replacedEventSeqs = new Map<SessionSeq, SessionSeq[]>()
@@ -215,7 +219,6 @@ function analyzeEventLog(
     })),
     replacedBy,
     replacedEventSeqs,
-    currentSeqs: [...folded.nodes],
   }
 }
 

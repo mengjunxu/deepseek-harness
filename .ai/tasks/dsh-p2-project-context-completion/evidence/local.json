@@ -1,0 +1,27 @@
+{
+  "checkedAt": "2026-12-02T17:51:11+08:00",
+  "platform": "macOS arm64",
+  "modelEndpoints": "loopback",
+  "artifactSha256": {
+    "packages/api/taskboard-controller/lib/index.js": "4837c053df5c422373c751e4d7ef2c827daa5944ee8e6288f73b4d191c0fcdc3",
+    "packages/client/ui-taskboard/lib/client.js": "9d6e7afc179536ec61008856adae07f0ec913f3a198fef4a02d3c0b08f5c3b66",
+    "packages/context/session-reference/lib/index.js": "9aefb30d76deed7462898dfd74dce945525151c0d43dee3b9ab2d1c5f0ef5a4f",
+    "packages/session-query/session-query/lib/index.js": "3959e20ee49f8b45786dd65d45ff1ffc8408615ef7b93f5e76e4f761069ab1bb"
+  },
+  "checks": {
+    "officialBuild": "PASS",
+    "sourceCases": 114,
+    "builtWebCases": 9,
+    "sessionReplayCases": 5,
+    "documentationGates": 42
+  },
+  "runHistoryFixture": {
+    "initialInputMaxBytes": 2048,
+    "newRouteInputMaxBytes": 1024,
+    "modelRequests": 3,
+    "missingSourceRejected": true,
+    "wrongCheckpointRejected": true,
+    "changedHistoryRejected": true,
+    "restoredWithoutSourceSession": true
+  }
+}

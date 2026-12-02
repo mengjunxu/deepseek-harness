@@ -5,7 +5,7 @@ import {
   Button, Checkbox, IconPlusOutlineRegular, IconSearchOutlineRegular, Input, Modal, Pill, StateDot, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
-  DeliveryId, ProjectId, TaskboardCard, TaskboardProject, TaskboardRestore,
+  DeliveryId, ProjectId, TaskboardCard, TaskboardProject, TaskboardProjectMemory, TaskboardRestore,
   TaskId, TaskRelations, TaskInteractionReply, TaskRequirements, TaskRunAuthorization, TaskStatus, TaskView,
 } from '@deepseek-ai/dsh-api-taskboard-controller/types'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -29,6 +29,7 @@ export interface TaskboardPageActions extends RunActions, DeliveryActions, TeamA
   setDefaultExecutor(executor: TaskRunAuthorization['executor']): void
   browse(): Promise<string | null>
   saveProject(project: Pick<TaskboardProject, 'title' | 'root' | 'baselineBranch' | 'checkTrackedDiff' | 'projectScript'>): Promise<boolean>
+  saveProjectMemory(projectId: ProjectId, expectedRevision: number, text: string): Promise<boolean>
   saveTask(projectId: ProjectId, task: TaskView | null, requirements: TaskRequirements): Promise<boolean>
   move(task: TaskView, target: TaskStatus, before: TaskId | null): Promise<boolean>
   taskAction(task: TaskView, action: TaskAction): Promise<boolean>
@@ -46,7 +47,42 @@ type TaskboardPageProps = PropsRuntime<'main'> & PropsLocale<'taskboard'> & Inje
 >
 type Translate = TaskboardPageProps['t']
 
-type Form = { kind: 'project' | 'backup' | 'team' } | { kind: 'task'; task: TaskView | null } | { kind: 'relations'; task: TaskView } | null
+type Form = { kind: 'project' | 'backup' | 'team' } | { kind: 'memory'; projectId: ProjectId }
+  | { kind: 'task'; task: TaskView | null } | { kind: 'relations'; task: TaskView } | null
+
+function ProjectMemoryEditor({ memory, save, close, t }: {
+  memory: TaskboardProjectMemory | undefined
+  save: (revision: number, text: string) => Promise<boolean>
+  close: () => void
+  t: Translate
+}) {
+  const [original] = useState(memory)
+  const [text, setText] = useState(original?.text ?? '')
+  const [busy, setBusy] = useState(false)
+  const revision = original?.revision ?? 0
+  const changed = (memory?.revision ?? 0) !== revision
+  const disabled = busy || changed || text.trim() === (original?.text ?? '')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (disabled) return
+    setBusy(true)
+    try {
+      if (await save(revision, text)) close()
+    } finally { setBusy(false) }
+  }
+  return <Modal open onClose={close} title={t('projectMemory')} closeLabel={t('close')}>
+    <form className={css.form} onSubmit={(event) => { void submit(event) }}>
+      <label>{t('projectMemoryText')}
+        <textarea rows={8} value={text} disabled={busy} onChange={(event) => { setText(event.target.value) }} />
+      </label>
+      {changed && <div role="alert">{t('projectMemoryChanged')}</div>}
+      <div className={css.formEnd}>
+        <Button variant="ghost" onClick={close}>{t('cancel')}</Button>
+        <Button variant="primary" type="submit" disabled={disabled}>{t('save')}</Button>
+      </div>
+    </form>
+  </Modal>
+}
 
 function BackupPanel({ projectId, empty, t, onClose, actions }: {
   projectId: ProjectId | null
@@ -357,6 +393,9 @@ export function TaskboardPage(props: TaskboardPageProps) {
               void selectTarget(entry.projectId, entry.taskId)
             }}>{t('pending')} ({entry.requests.length}){inbox.length > 1 && ' · ' + (tasks.find(row => row.id === entry.taskId)?.title ?? entry.taskId)}</Button>)}
             {project && <Button variant="ghost" size="sm" onClick={() => { setForm({ kind: 'team' }) }}>{t('teamAccess')}</Button>}
+            {project && route && <Button variant="ghost" size="sm" onClick={() => {
+              setForm({ kind: 'memory', projectId: project.id })
+            }}>{t('projectMemory')}</Button>}
             <Button variant="ghost" size="sm" onClick={() => { setForm({ kind: 'backup' }) }}>{t('backupTitle')}</Button>
             <Button variant="outline" size="sm" onClick={() =>{  setForm({ kind: 'project' }) }}>{t('newProject')}</Button>
             {project && <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />}
@@ -513,6 +552,9 @@ export function TaskboardPage(props: TaskboardPageProps) {
         reviews={detail.reviews.filter(review => review.deliveryId === reviewing.id)}
         actions={props} t={t} close={() => { setReview(undefined) }} />}
       {form?.kind === 'project' && <ProjectEditor t={t} browse={props.browse} onClose={() =>{  setForm(null) }} onSave={props.saveProject} />}
+      {form?.kind === 'memory' && form.projectId === projectId && route &&
+        <ProjectMemoryEditor key={form.projectId} memory={route.projectMemory} t={t} close={() => { setForm(null) }}
+          save={(revision, text) => props.saveProjectMemory(form.projectId, revision, text)} />}
       {form?.kind === 'team' && projectId && <TeamPanel key={projectId} projectId={projectId} actions={props} t={t} close={() => { setForm(null) }} />}
       {form?.kind === 'backup' && <BackupPanel projectId={projectId} empty={status === 'ready' && projects.length === 0}
         t={t} actions={props} onClose={() => { setForm(null) }} />}

@@ -42,7 +42,9 @@ kind: "package-reference"
 | `traceEvent(request)` | 一个事件的位置替换与被引用源事件关系 |
 | `searchSessions(request)` / `searchEvents(request)` | 全文搜索分页结果，由挂载的后端实现 |
 
-不带正文的记录只公开 `SessionHeader.isSeeded`。返回事件正文的读取（`readSession`、`readSurface`、`readEvent`）与保留的 `SessionObservation` 值还携带精确 `inheritedEventCount`，因此调用方可区分继承事件与自有事件。传入保存的 `capturedThroughSeq` 作为 `throughSeq`，即可重建当时的表层。指定的事件缺失时返回 `SESSION_QUERY_EVENT_NOT_FOUND`。空值表示空前缀。
+不带正文的记录只公开 `SessionHeader.isSeeded`。返回事件正文的读取（`readSession`、`readSurface`、`readEvent`）与保留的 `SessionObservation` 值还携带精确 `inheritedEventCount`，因此调用方可区分继承事件与自有事件。传入保存的 `capturedThroughSeq` 作为 `throughSeq`，即可重建当时的表层。指定的事件缺失时返回 `SESSION_QUERY_EVENT_NOT_FOUND`。空值表示空前缀。同一次读取统计表层位置替换次数，并返回该前缀中最近记录的 `request/context` 事件。旧日志没有这类事件时，`lastRequestContext` 为 `null`。
+
+调用方可用 `currentSurface(id, events)` 折叠自身存储中从零开始的已核对日志前缀。它用与 `readSurface` 相同的表层校验返回独立的表层事件和替换代次。日志来源与捕获位置由调用方核对。
 
 ### 过滤器
 
@@ -112,7 +114,7 @@ kind: "package-reference"
 
 ### 读取与追踪
 
-`readSession` 通过 `Session.create` 回放日志，复用恢复的校验。`readSurface`、`listEvents` 与 `traceEvent` 共用一次 `foldSurface` 遍历，把事件分类为 `current`、`shadowed` 或 `log-only`，并校验从零开始且连续的 seq、表层标记的适用性以及替换或引用完整性；任何违规都以 `SESSION_QUERY_INVALID_SURFACE` 失败。追踪是一次性的：会话血缘只读取一次语料库并确定性遍历父级与后代树；事件追踪沿位置替换者跟进到最终节点，同时保持被引用源事件链接不传递。
+`readSession` 通过 `Session.create` 回放日志，复用恢复的校验。`readSurface`、`listEvents` 与 `traceEvent` 用 `foldSurface` 校验从零开始且连续的 seq、表层标记的适用性，以及替换或引用完整性。任何违规都以 `SESSION_QUERY_INVALID_SURFACE` 失败。`readSurface` 复制头部和折叠后的表层事件。`readEvent` 复制头部和指定窗口的事件。`listEvents` 与 `traceEvent` 将原始事件分类为 `current`、`shadowed` 或 `log-only`。追踪是一次性的：会话血缘只读取一次语料库并确定性遍历父级与后代树；事件追踪沿位置替换者跟进到最终节点，同时保持被引用源事件链接不传递。
 
 </details>
 
@@ -149,7 +151,7 @@ kind: "package-reference"
 
 - **无调用方授权**——这是上下文范围内的可信基础设施；模型工具或 UI 必须限制调用方可检查的会话。
 - **无提供方协调器或回退**——服务在搜索上是抽象的，组合必须挂载具体后端；没有搜索提供方注册表或回退实现。
-- **精确读取回放整个日志**——`readSession`、`readSurface`、`filterEvents` 与事件追踪会加载完整的逻辑日志。指定位置的 `readSurface` 只折叠选定的前缀，其余列出的读取校验整个日志；`listSessions` 保持轻量。
+- **精确读取回放整个日志**——`readSession`、`readSurface`、`filterEvents` 与事件追踪会加载完整的逻辑日志。指定位置的 `readSurface` 只折叠所选前缀。冷读取仍加载完整的已存日志；`listSessions` 保持轻量。
 - **字面文本扫描，而非全文搜索**——`text` 过滤器用正则表达式扫描提取出的文档且不提供排名；带排名的搜索需要挂载后端。
 
 <a id="dev-note"></a>

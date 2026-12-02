@@ -120,6 +120,14 @@ review:
 
 调用 `runTaskSpec(projectId, taskId, runId)` 可读取受理时的版本化任务说明，包含工作区基线、路线、操作者授权、前序检查点和原始 SDK 输入。历史记录缺少的路线、授权或检查点返回 `null`。
 
+用 `executionRoute(projectId)` 读取项目记忆。操作者通过 `setProjectMemory(projectId, expectedRevision, text)` 更新，首次使用修订号 0，清空时提交空文本。每次变更推进修订号，文本上限为 4096 个 UTF-8 字节。启动 Run 时传入 `confirmedProjectMemoryRevision` 可选入当前非空记忆。入队时 Host 拒绝已变更的修订，并将确认的文本随 Run 保存。它会进入 SDK 用户消息和业务备份。
+
+`previewRunInput(request)` 返回本次新增的 SDK 消息、前序检查点及序列化后的 UTF-8 字节数。`execution.contextInputMaxBytes` 设置预览所允许的上限，默认 65,536 字节。Web Host 有目标 SDK 模型的上下文窗口元数据时，按窗口的四分之一、每 token 四字节估算，与配置上限取较小值。预算估算新增消息的用量。系统提示、工具及续接的 Session 历史由 SDK 管理。
+
+未超限的预览提供摘要，供启动时填入 `startRun.confirmedInput`。Host 在受理事务中按实际消息、任务版本、运行模式、模型路由及前序检查点复核摘要和大小。超限预览返回字节数和上限，省略消息正文。既有调用方可省略摘要。确认过预览的 Run 在 `runTaskSpec` 中保留受理时的字节数和上限。业务备份按已存输入验证确认记录。
+
+为新 SDK Session 设置 `includePreviousHistory` 可选入同一任务的上次 SDK Run。Host 根据输入回执和保存的事件位置核对并折叠旧日志前缀。在任务正文、项目记忆及文件剩余的预算内保留用户、助手文本和压缩摘要。源日志缺失、位置错配或预算放不下任何历史文本时拒绝受理。SDK 在新增用户消息的 `previousHistory` 中收到供参考的不受信任文本。固定输入及业务备份保留来源 Run、Session、事件位置、逻辑格式、表层替换代次、裁剪统计和保留的消息。新 Session 可按不同模型路由重新准备引用。
+
 通过 `runInput(projectId, taskId, runId)` 读取某次 Run 已保存的 SDK 输入，包括原需求、退回反馈和选入材料的原文。排队取消或恢复元数据后仍可读取。该操作读取工作台数据库，不向 Session 发送输入。
 
 通过 `listTasks` 读取项目任务卡片，通过 `detail` 读取需求版本快照与活动记录。通过 `reorderTask` 将卡片移到本项目另一张卡片前或列表末尾。规划命令将未安排的任务放入待办。取消与归档保留历史，显式重开会将已终结的任务放回待办。Run 的 `lastEvent` 提供绑定 Session 中已观察到的最大事件位置。SDK 断连后，Host 会将连接标为异常并读取已存储的 Session，在找到 Run 的输入回执时补齐遗漏事件的位置。Run 与租约由各自的终止流程处理。事件载荷由 Session 日志提供。
@@ -176,7 +184,7 @@ Run 的 领取该 Run 已确认输入的轮次结束后，Host 关闭 SDK 并等
 
 #### 模型看到什么
 
-启用调度后，SDK 通过 `session/prompt` 收到一条用户消息，包括保存的标题、目标、可选的约束和风险等级、验收标准、退回反馈及显式选定的材料文本。SDK 将消息记录在该 Run 的 Session 中。运行时提供 `ask_user_question`、`taskboard_read`、`taskboard_update` 和 `taskboard_submit_delivery`。读取工具返回已确认的需求与当前任务版本。更新工具记录进度、评论及阻塞原因。交付工具为原有验收标准逐条提交证据。Host 将调用绑定到所属 Run，并按工具调用 ID 重放重复写入的回执。人工验收使用操作者命令。
+启用调度后，SDK 通过 `session/prompt` 收到一条用户消息，包括保存的标题、目标、可选的约束和风险等级、验收标准、退回反馈及明确选入的上下文。选入的历史片段携带来源位置、裁剪统计和仅供背景参考的提示。SDK 将消息记录在该 Run 的 Session 中。运行时提供 `ask_user_question`、`taskboard_read`、`taskboard_update` 和 `taskboard_submit_delivery`。读取工具返回已确认的需求与当前任务版本。更新工具记录进度、评论及阻塞原因。交付工具为原有验收标准逐条提交证据。Host 将调用绑定到所属 Run，并按工具调用 ID 重放重复写入的回执。人工验收使用操作者命令。
 
 #### Token 影响
 

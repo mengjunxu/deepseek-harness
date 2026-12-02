@@ -1,0 +1,144 @@
+{
+  "checkedAt": "2026-12-01T11:21:52+08:00",
+  "version": "0.1.7-rc.2",
+  "platform": "macOS arm64",
+  "modelEndpoints": "loopback",
+  "artifactFingerprints": "artifacts.json",
+  "coldInstallCount": 4,
+  "fixtureSha256": {
+    "scripts/release/verify-packed-install.ts": "0bdff17fa51c29be6726e83997316fb58ced4bde7b0e1f5e5a31027bb2ae0557",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "4a89f2b73a09e4c7f474e70ec837c488619f6631bb4a9a0c8ee1b48e9a8e62f7",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "7fd5698d50d951de04cb8534463d5f572129ab6f8212038f75876bade19de7ec"
+  },
+  "groups": {
+    "native-switch": {
+      "exitCode": 0,
+      "results": [
+        {
+          "executors": [
+            "codex",
+            "codely"
+          ],
+          "freshSessions": 2,
+          "crossExecutorResumeRejected": true,
+          "linkedDeliveryVersion": 1,
+          "decisions": [
+            "return",
+            "accept"
+          ],
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true,
+          "acceptedAfterRestart": "done"
+        },
+        {
+          "executors": [
+            "codex",
+            "codely"
+          ],
+          "generations": [
+            1,
+            2
+          ],
+          "reopenedBeforeAuthorization": true,
+          "staleWorkspaceRejected": true,
+          "readPredecessorEdit": true,
+          "exitSource": "SDK launchd resource coalition",
+          "runStates": [
+            "interrupted",
+            "finished"
+          ],
+          "deliveries": 1,
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true
+        },
+        {
+          "executors": [
+            "codely",
+            "codex"
+          ],
+          "generations": [
+            1,
+            2
+          ],
+          "reopenedBeforeAuthorization": true,
+          "staleWorkspaceRejected": true,
+          "readPredecessorEdit": true,
+          "exitSource": "SDK launchd resource coalition",
+          "runStates": [
+            "interrupted",
+            "finished"
+          ],
+          "deliveries": 1,
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true
+        }
+      ]
+    },
+    "executor-default": {
+      "exitCode": 0,
+      "results": [
+        {
+          "defaultExecutor": "codely",
+          "missing": false,
+          "runs": 2,
+          "confirmedRevision": 2
+        },
+        {
+          "defaultExecutor": "codely",
+          "missing": true,
+          "runs": 0
+        }
+      ]
+    },
+    "sdk-session": {
+      "exitCode": 0,
+      "results": [
+        {
+          "continuedOriginalSession": true,
+          "distinctRuns": true,
+          "modelRequests": 3,
+          "freshMaterialsOnly": true,
+          "staleLocalSessionRejected": true,
+          "missingSessionRejected": true
+        },
+        {
+          "earlierTurnIgnored": true,
+          "sdkFailure": {
+            "code": "INVALID_REQUEST",
+            "status": 400
+          },
+          "modelRequests": 2
+        },
+        {
+          "rejectedIdenticalOldInput": true,
+          "interruptedWithoutReceipt": true,
+          "originallyAcceptedInputs": 1
+        }
+      ]
+    },
+    "backup": {
+      "exitCode": 0,
+      "results": [
+        {
+          "archiveDownloaded": true,
+          "archiveUploaded": true,
+          "corruptIncompatibleAndConflictsRejected": true,
+          "reviewHistoryPreserved": true,
+          "missingSessionReported": true,
+          "queuedRunNotStarted": true,
+          "incompatibleSessionKept": true,
+          "compatibleSessionContinued": true,
+          "receiptsMatchedSession": true,
+          "secondRestorePreservedHistory": true,
+          "explicitFreshSession": true,
+          "queuedRestoreRechecked": true,
+          "staleSessionRejected": true,
+          "wrongInputRejected": true
+        }
+      ]
+    }
+  }
+}

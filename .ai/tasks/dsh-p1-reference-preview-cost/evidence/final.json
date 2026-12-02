@@ -1,0 +1,84 @@
+{
+  "checkedAt": "2026-12-01T11:26:28+08:00",
+  "baseline": "baseline.json",
+  "workloadRunner": "/tmp/dsh-current-packed.x5hgIpOJ/reference-preview-bench.mjs",
+  "platform": "macOS arm64",
+  "node": "26.5.0",
+  "budgetBytes": 65536,
+  "matchedOutputFingerprints": true,
+  "projectionFileSha256": "fc5c20e63195376c425f99169a1a85d83b8f082645984d47d142c7122a910a13",
+  "benchmarks": [
+    {
+      "events": 24,
+      "projectedTextBytes": 13554,
+      "outputSha256": "fb6b132d757f6ef9daee31c42396a074c34502b926b319c992a4a84e3a2f9040",
+      "promptSha256": "a08515cc99abbf2e4c27a69cc9061ad2c02dc434da9bf66cecbd24b27b18500b",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 24,
+        "retainedMessages": 24,
+        "omittedMessages": 0,
+        "omittedBytes": 0,
+        "truncated": false
+      },
+      "projection": {
+        "ms": [
+          0.046,
+          0.029,
+          0.026,
+          0.027,
+          0.025
+        ],
+        "median": 0.027,
+        "retainedHeapDelta": -33656
+      },
+      "preparation": {
+        "ms": [
+          0.37,
+          0.298,
+          0.263,
+          0.265,
+          0.263
+        ],
+        "median": 0.265,
+        "retainedHeapDelta": 39440
+      }
+    },
+    {
+      "events": 1800,
+      "projectedTextBytes": 1020390,
+      "outputSha256": "6711fc6faff41e3fcc7b745f4312efd9af1704370fe8f42191198128830df9a4",
+      "promptSha256": "b9c8fe0405a3483f31b4194b2ac0946bb9826a972f4b8a684a563fc1537954a6",
+      "stats": {
+        "compacted": false,
+        "originalMessages": 1800,
+        "retainedMessages": 103,
+        "omittedMessages": 1697,
+        "omittedBytes": 962295,
+        "truncated": true
+      },
+      "projection": {
+        "ms": [
+          2.674,
+          2.674,
+          2.896,
+          2.817,
+          2.557
+        ],
+        "median": 2.674,
+        "retainedHeapDelta": 134440
+      },
+      "preparation": {
+        "ms": [
+          12.956,
+          12.691,
+          12.419,
+          12.499,
+          13.064
+        ],
+        "median": 12.691,
+        "retainedHeapDelta": 123248
+      }
+    }
+  ]
+}

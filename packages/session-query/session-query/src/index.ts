@@ -8,12 +8,10 @@ import { currentSessionMessageProjections } from '@deepseek-ai/dsh-session-forma
 import { Context, Service } from '@deepseek-ai/cordis'
 import {
   Session,
-  SessionLogOffset,
   SessionSeq,
   snapshotSessionEvent,
   type OptionalSessionSeq,
   type SessionId,
-  type SessionSeq as SessionSeqType,
 } from '@deepseek-ai/dsh-session'
 import { foldSessionTitle } from '@deepseek-ai/dsh-session-title'
 import type { SessionTitleSnapshot } from '@deepseek-ai/dsh-session-title'
@@ -62,6 +60,7 @@ import {
 import * as tracing from './tracing.ts'
 
 export type * from './types.ts'
+export { currentSurface } from './tracing.ts'
 export { SessionSearchCursor } from './cursor.ts'
 export type { Config, SessionQueryErrorCode } from './config.ts'
 export {
@@ -269,8 +268,7 @@ export abstract class SessionQueryEngine extends Service {
    * @returns event records in ascending seq order.
    */
   async listEvents(sessionId: SessionId): Promise<SessionEventRecord[]> {
-    const loaded = await this._corpus.load(sessionId)
-    return tracing.eventRecords(sessionId, loaded.events)
+    return this._corpus.project(sessionId, ({ events }) => tracing.eventRecords(sessionId, events))
   }
 
   /**
@@ -284,7 +282,10 @@ export abstract class SessionQueryEngine extends Service {
     filters: readonly SessionEventResultFilter[],
   ): Promise<SessionEventSearchDocument[]> {
     const ownedFilters = materializeSessionEventResultFilters(filters)
-    return this._filterEvents(sessionId, ownedFilters)
+    return this._corpus.project(sessionId, ({ events }) => {
+      const documents = buildSessionEventSearchDocuments(sessionId, events)
+      return filterSessionEventDocuments(documents, ownedFilters)
+    })
   }
 
   private async _filterSessions(
@@ -294,37 +295,24 @@ export abstract class SessionQueryEngine extends Service {
     return filterSessionResults(await this._corpus.listSessions(signal), filters)
   }
 
-  private async _filterEvents(
-    sessionId: SessionId,
-    filters: readonly SessionEventResultFilter[],
-  ): Promise<SessionEventSearchDocument[]> {
-    const loaded = await this._corpus.load(sessionId)
-    const documents = buildSessionEventSearchDocuments(sessionId, loaded.events)
-    return filterSessionEventDocuments(documents, filters)
-  }
-
   /**
    * Read the ordered surface events at the current or a recorded log position.
    * @param sessionId - live-preferred session id to read.
    * @param throughSeq - inclusive event position, null for an empty prefix, or omitted for the latest position.
-   * @returns cloned header, folded surface events, and the last sequence included in the capture.
+   * @returns detached header, position, folded surface and recorded request context from the same log prefix.
    * @throws when the source, requested event, or valid surface cannot be read.
    */
   async readSurface(sessionId: SessionId, throughSeq?: OptionalSessionSeq): Promise<SessionSurfaceSnapshot> {
-    const loaded = await this._corpus.load(sessionId)
-    if (throughSeq !== undefined && throughSeq !== null && loaded.events[throughSeq]?.seq !== throughSeq) {
-      throw new SessionQueryError(
-        `session "${sessionId}" has no event at seq ${throughSeq}`,
-        'SESSION_QUERY_EVENT_NOT_FOUND',
-      )
-    }
-    const events = throughSeq === undefined ? loaded.events : loaded.events.slice(0, throughSeq === null ? 0 : throughSeq + 1)
-    return {
-      session: structuredClone(loaded.header),
-      inheritedEventCount: SessionLogOffset(Math.min(loaded.inheritedEventCount, events.length)),
-      capturedThroughSeq: events.at(-1)?.seq ?? null,
-      events: tracing.currentSurfaceEvents(sessionId, events),
-    }
+    return this._corpus.project(sessionId, ({ header, inheritedEventCount, events }) => {
+      const lastRequestContext = events.findLast(event => event.type === 'request/context')
+      return {
+        session: structuredClone(header),
+        inheritedEventCount,
+        capturedThroughSeq: events.at(-1)?.seq ?? null,
+        lastRequestContext: lastRequestContext === undefined ? null : structuredClone(lastRequestContext),
+        ...tracing.currentSurface(sessionId, events),
+      }
+    }, undefined, throughSeq)
   }
 
   /**
@@ -348,12 +336,11 @@ export abstract class SessionQueryEngine extends Service {
    * @throws when source resolution fails, the target is absent, or surface/source-event validation fails.
    */
   async traceEvent(request: SessionEventTraceRequest, signal?: AbortSignal): Promise<SessionEventTraceObservation> {
-    const loaded = await this._corpus.load(request.sessionId, signal)
-    signal?.throwIfAborted()
-    return {
-      session: loaded.header,
-      ...tracing.traceEvent(request.sessionId, loaded.events, request.seq),
-    }
+    const { sessionId, seq } = request
+    return this._corpus.project(sessionId, ({ header, events }) => ({
+      session: structuredClone(header),
+      ...tracing.traceEvent(sessionId, events, seq),
+    }), signal)
   }
 
   /**
@@ -365,42 +352,27 @@ export abstract class SessionQueryEngine extends Service {
   async readEvent(request: SessionEventReadRequest, signal?: AbortSignal): Promise<SessionEventWindow> {
     const before = this._readWindow('before', request.before)
     const after = this._readWindow('after', request.after)
-    const sessionId = request.sessionId
-    const seq = request.seq
-    return this._readEvent(sessionId, seq, before, after, signal)
-  }
-
-  private async _readEvent(
-    sessionId: SessionId,
-    seq: SessionSeqType,
-    before: number,
-    after: number,
-    signal?: AbortSignal,
-  ): Promise<SessionEventWindow> {
-    const loaded = await this._corpus.load(sessionId, signal)
-    signal?.throwIfAborted()
-    const target = loaded.events[seq]
-    if (target === undefined || target.seq !== seq) {
-      throw new SessionQueryError(
-        `session "${sessionId}" has no event at seq ${seq}`,
-        'SESSION_QUERY_EVENT_NOT_FOUND',
-      )
-    }
-    const startSeq = SessionSeq(Math.max(0, seq - before))
-    const endSeq = SessionSeq(Math.min(loaded.events.length - 1, seq + after))
-    const targetSnapshot = snapshotSessionEvent(target)
-    const events = loaded.events.slice(startSeq, endSeq + 1)
-      .map(event => event === target
-        ? targetSnapshot
-        : snapshotSessionEvent(event))
-    return {
-      session: structuredClone(loaded.header),
-      inheritedEventCount: loaded.inheritedEventCount,
-      target: targetSnapshot,
-      events,
-      startSeq,
-      endSeq,
-    }
+    const { sessionId, seq } = request
+    return this._corpus.project(sessionId, (log) => {
+      const target = log.events[seq]
+      if (target === undefined || target.seq !== seq) {
+        throw new SessionQueryError(
+          `session "${sessionId}" has no event at seq ${seq}`,
+          'SESSION_QUERY_EVENT_NOT_FOUND',
+        )
+      }
+      const startSeq = SessionSeq(Math.max(0, seq - before))
+      const endSeq = SessionSeq(Math.min(log.events.length - 1, seq + after))
+      const targetSnapshot = snapshotSessionEvent(target)
+      return {
+        session: structuredClone(log.header),
+        inheritedEventCount: log.inheritedEventCount,
+        target: targetSnapshot,
+        events: log.events.slice(startSeq, endSeq + 1).map(event => event === target ? targetSnapshot : snapshotSessionEvent(event)),
+        startSeq,
+        endSeq,
+      }
+    }, signal)
   }
 
   private _readWindow(name: 'before' | 'after', value: number | undefined): number {

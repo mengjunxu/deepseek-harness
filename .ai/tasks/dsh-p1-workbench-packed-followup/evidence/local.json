@@ -1,0 +1,140 @@
+{
+  "checkedAt": "2026-12-01T11:57:25+08:00",
+  "version": "0.1.7-rc.2",
+  "platform": "macOS arm64",
+  "modelEndpoints": "loopback",
+  "artifactFingerprints": "artifacts.json",
+  "coldInstallCount": 4,
+  "scenarioCount": 8,
+  "fixtureSha256": {
+    "scripts/release/verify-packed-install.ts": "0bdff17fa51c29be6726e83997316fb58ced4bde7b0e1f5e5a31027bb2ae0557",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "810e73a3e53e34ffc6c5315275151a0eb6dd9d7a7bfdf26c29c1f93a5c1a0535",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "d8897549528c51bed23105d2208787d9a1213268785f33146aafc71107690867"
+  },
+  "groups": {
+    "review": {
+      "exitCode": 0,
+      "results": [
+        {
+          "returned": true,
+          "explicitRepairRuns": 1,
+          "buildExitCode": 0,
+          "operatorAccepted": true
+        }
+      ]
+    },
+    "backup": {
+      "exitCode": 0,
+      "results": [
+        {
+          "archiveDownloaded": true,
+          "archiveUploaded": true,
+          "corruptIncompatibleAndConflictsRejected": true,
+          "reviewHistoryPreserved": true,
+          "missingSessionReported": true,
+          "queuedRunNotStarted": true,
+          "incompatibleSessionKept": true,
+          "compatibleSessionContinued": true,
+          "receiptsMatchedSession": true,
+          "secondRestorePreservedHistory": true,
+          "explicitFreshSession": true,
+          "queuedRestoreRechecked": true,
+          "staleSessionRejected": true,
+          "wrongInputRejected": true
+        }
+      ]
+    },
+    "sdk-session": {
+      "exitCode": 0,
+      "results": [
+        {
+          "continuedOriginalSession": true,
+          "distinctRuns": true,
+          "modelRequests": 3,
+          "freshMaterialsOnly": true,
+          "staleLocalSessionRejected": true,
+          "missingSessionRejected": true
+        },
+        {
+          "earlierTurnIgnored": true,
+          "sdkFailure": {
+            "code": "INVALID_REQUEST",
+            "status": 400
+          },
+          "modelRequests": 2
+        },
+        {
+          "rejectedIdenticalOldInput": true,
+          "interruptedWithoutReceipt": true,
+          "originallyAcceptedInputs": 1
+        }
+      ]
+    },
+    "native-switch": {
+      "exitCode": 0,
+      "results": [
+        {
+          "executors": [
+            "codex",
+            "codely"
+          ],
+          "freshSessions": 2,
+          "crossExecutorResumeRejected": true,
+          "linkedDeliveryVersion": 1,
+          "decisions": [
+            "return",
+            "accept"
+          ],
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true,
+          "acceptedAfterRestart": "done"
+        },
+        {
+          "executors": [
+            "codex",
+            "codely"
+          ],
+          "generations": [
+            1,
+            2
+          ],
+          "reopenedBeforeAuthorization": true,
+          "staleWorkspaceRejected": true,
+          "readPredecessorEdit": true,
+          "exitSource": "SDK launchd resource coalition",
+          "runStates": [
+            "interrupted",
+            "finished"
+          ],
+          "deliveries": 1,
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true
+        },
+        {
+          "executors": [
+            "codely",
+            "codex"
+          ],
+          "generations": [
+            1,
+            2
+          ],
+          "reopenedBeforeAuthorization": true,
+          "staleWorkspaceRejected": true,
+          "readPredecessorEdit": true,
+          "exitSource": "SDK launchd resource coalition",
+          "runStates": [
+            "interrupted",
+            "finished"
+          ],
+          "deliveries": 1,
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true
+        }
+      ]
+    }
+  }
+}

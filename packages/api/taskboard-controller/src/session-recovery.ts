@@ -2,11 +2,13 @@
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { SessionEvent, SessionHeader, SessionSeq, SurfaceEvent } from '@deepseek-ai/dsh-session'
+import { currentSurface } from '@deepseek-ai/dsh-session-query'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { z } from 'zod'
 import { httpStatus, runSessionEvent, sdkErrorCode, type SavedTaskRun, type TaskRun, type TurnOutcome } from './execution-domain.ts'
-import type { RunSessionEvent, TaskRunInputSnapshot } from './types.ts'
+import type { RunSessionEvent } from './types.ts'
+import { savedTaskInput } from './run-input.ts'
 
 const acceptedUserMessage = z.object({
   id: z.string().min(1),
@@ -47,17 +49,6 @@ export function turnOutcome(reason: {
 }
 
 /**
- * Read the confirmed input fields in SDK message order, including selected file contents.
- * @param run - saved admission and immutable requirements.
- * @returns task content captured when the operator queued this Run.
- */
-export function savedTaskInput(run: SavedTaskRun): TaskRunInputSnapshot {
-  const { title, description, constraints, riskLevel, workflow, milestone, acceptance, reviewFeedback } = run.input
-  return { title, description, ...(constraints && { constraints }), ...(riskLevel && { riskLevel }),
-    ...(workflow && { workflow }), ...(milestone && { milestone }), acceptance, reviewFeedback, materials: run.admission.materials }
-}
-
-/**
  * Encode the saved immutable input for SDK prompts and receipt reconciliation.
  * @param run - active Run with the admitted task and selected materials.
  * @returns the exact text sent as the SDK user's message.
@@ -85,16 +76,19 @@ export function inputReceipt(entry: unknown, input: string): string | undefined 
   if (parsed.success && parsed.data.content[0].text === input) return parsed.data.id
 }
 
-async function readBoundSession(run: SavedTaskRun, offset: number, signal: AbortSignal): Promise<readonly SessionEvent[] | undefined> {
+async function readBoundSession(run: SavedTaskRun, offset: number, signal: AbortSignal):
+Promise<{ header: SessionHeader; events: readonly SessionEvent[] } | undefined> {
   const { home, sessionId, workspace } = run.admission.session
   const context = new Context()
   try {
     await context.plugin(JsonlSessionPersistence, { root: join(home, 'sessions') })
     const handle = await context.sessionPersistence.open(sessionId, 'read', { signal })
     try {
-      if (handle.header.cwd !== workspace || handle.header.parentSession !== undefined) throw new Error('stored Session does not match the Run')
+      if (handle.header.id !== sessionId || handle.header.cwd !== workspace || handle.header.parentSession !== undefined) {
+        throw new Error('stored Session does not match the Run')
+      }
       const { events } = await handle.read(offset, undefined, { signal })
-      return events
+      return { header: handle.header, events }
     } finally {
       await handle.close()
     }
@@ -105,17 +99,52 @@ async function readBoundSession(run: SavedTaskRun, offset: number, signal: Abort
   }
 }
 
+function requiredSession(run: SavedTaskRun, log: Awaited<ReturnType<typeof readBoundSession>>) {
+  if (log) return log
+  const reason = run.sessionNotIncluded ? 'the backup did not include the prior Session' : 'the original Session is missing'
+  throw new Error(`${reason}; restore the original Session files or start fresh`)
+}
+
+function verifyInputReceipt(run: SavedTaskRun, events: readonly SessionEvent[]): void {
+  if (!run.receipt) return
+  const input = taskInput(run)
+  if (!events.some(event => event.seq >= (run.inputStartSeq ?? 0) && event.type === 'agent/inbox/spliced'
+    && event.data.target === 'next-turn' && event.data.inserted.some(entry => inputReceipt(entry, input) === run.receipt))) {
+    throw new Error('stored files do not match the recorded input receipt')
+  }
+}
+
+/**
+ * Read the exact prior Run position for a separate, fresh Session to cite as text.
+ * @param run - prior SDK Run with its receipt and last recorded event.
+ * @param signal - cancels the original Session read.
+ * @returns the validated source identity, inclusive position and folded surface.
+ */
+export async function readPriorRunHistory(
+  run: SavedTaskRun,
+  signal: AbortSignal,
+): Promise<{ session: SessionHeader; capturedThroughSeq: SessionSeq; replaceGeneration: number; events: SurfaceEvent[] }> {
+  const last = run.lastEvent
+  if (!last || !run.receipt || (run.admission.authorization && run.admission.authorization.executor !== 'dsh-sdk')) {
+    throw new Error('previous Run has no verified SDK history to include')
+  }
+  const { header, events } = requiredSession(run, await readBoundSession(run, 0, signal))
+  const point = events[last.seq]
+  if (point?.seq !== last.seq || point.type !== last.type || point.time !== last.time) {
+    throw new Error('stored files do not contain the recorded Session position')
+  }
+  const prefix = events.slice(0, last.seq + 1)
+  verifyInputReceipt(run, prefix)
+  return { session: header, capturedThroughSeq: last.seq, ...currentSurface(header.id, prefix) }
+}
+
 /**
  * Verify the prior Run's saved input receipt and last observed event against its original Session.
  * @param run - prior Run selected for continuation.
  * @param signal - cancels the original Session read.
  */
 export async function verifyPriorSession(run: SavedTaskRun, signal: AbortSignal): Promise<void> {
-  const events = await readBoundSession(run, 0, signal)
-  if (!events) {
-    const reason = run.sessionNotIncluded ? 'the backup did not include the prior Session' : 'the original Session is missing'
-    throw new Error(`${reason}; restore the original Session files or start fresh`)
-  }
+  const { events } = requiredSession(run, await readBoundSession(run, 0, signal))
   const last = run.lastEvent
   if ((run.nativeCheckpoint || run.codelyCheckpoint) && (!last || events.some(event => event.seq > last.seq
     && (event.type === 'turn/start' || event.type === 'turn/end' || event.type === 'agent/inbox/spliced')))) {
@@ -124,13 +153,7 @@ export async function verifyPriorSession(run: SavedTaskRun, signal: AbortSignal)
   if (last && !events.some(event => event.seq === last.seq && event.type === last.type && event.time === last.time)) {
     throw new Error('stored files do not contain the recorded Session position')
   }
-  if (run.receipt) {
-    const input = taskInput(run)
-    if (!events.some(event => event.seq >= (run.inputStartSeq ?? 0) && event.type === 'agent/inbox/spliced'
-      && event.data.target === 'next-turn' && event.data.inserted.some(entry => inputReceipt(entry, input) === run.receipt))) {
-      throw new Error('stored files do not match the recorded input receipt')
-    }
-  }
+  verifyInputReceipt(run, events)
 }
 
 /**
@@ -141,7 +164,7 @@ export async function verifyPriorSession(run: SavedTaskRun, signal: AbortSignal)
  */
 export async function sessionInputStart(run: TaskRun, signal: AbortSignal): Promise<number> {
   if (run.admission.mode === 'fresh') return 0
-  const events = await readBoundSession(run, 0, signal)
+  const events = (await readBoundSession(run, 0, signal))?.events
   if (!events) throw new Error('restored SDK Session has no readable log')
   return events.length
 }
@@ -237,7 +260,7 @@ export async function recoverSessionPosition(run: TaskRun, signal: AbortSignal):
   outcome?: TurnOutcome
 } | undefined> {
   if (!run.receipt && run.inputStartSeq === undefined) return
-  const events = await readBoundSession(run, run.inputStartSeq ?? 0, signal)
+  const events = (await readBoundSession(run, run.inputStartSeq ?? 0, signal))?.events
   const last = events?.at(-1)
   if (!events || !last) return
   const trace = new InputTurnTrace(taskInput(run))

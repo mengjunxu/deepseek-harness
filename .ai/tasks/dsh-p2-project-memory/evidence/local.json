@@ -1,0 +1,17 @@
+{
+  "checkedAt": "2026-12-02T16:56:47+08:00",
+  "platform": "macOS arm64",
+  "modelEndpoints": "loopback",
+  "artifactSha256": {
+    "packages/api/taskboard-controller/lib/index.js": "c647d4c8ce821f1279b26dc655b5399e6c3bc88d2ec6b4bd72b59b8b1263384a",
+    "packages/client/ui-taskboard/lib/client.js": "8815d0c07ce3fd472b36c082f9ab99470513d2aaf969f14f5686d27af91ebc48"
+  },
+  "checks": {
+    "officialBuild": "PASS",
+    "controllerCases": 43,
+    "scopedBuiltWebCases": 4,
+    "projectMemoryBuiltWebRerun": 1,
+    "sdkSnapshotCases": 3,
+    "documentationGates": 42
+  }
+}

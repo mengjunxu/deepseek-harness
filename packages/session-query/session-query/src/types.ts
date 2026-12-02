@@ -41,6 +41,10 @@ export interface SessionSurfaceSnapshot {
   inheritedEventCount: SessionLogOffset
   /** Highest raw-log seq included in the observation, or `null` for an empty log. */
   capturedThroughSeq: OptionalSessionSeq
+  /** Count of positional surface replacements in the captured prefix. */
+  replaceGeneration: number
+  /** Latest recorded request context at the captured position, or `null` if none was logged. */
+  lastRequestContext: SessionEvent<'request/context'> | null
   /** Cloned events active at the captured position, in model-history order. */
   events: SurfaceEvent[]
 }

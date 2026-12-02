@@ -48,6 +48,12 @@
       "path": "../../session/session-persistence-jsonl"
     },
     {
+      "path": "../../session-query/session-query"
+    },
+    {
+      "path": "../../context/session-reference"
+    },
+    {
       "path": "../../storage/storage"
     },
     {

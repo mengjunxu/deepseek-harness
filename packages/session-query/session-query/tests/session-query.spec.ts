@@ -1038,15 +1038,19 @@ describe('session-query exact reads', () => {
     const snapshot = await ctx.sessionQuery.readSurface(session.id)
     expect(snapshot.session).toEqual(session.header)
     expect(snapshot.capturedThroughSeq).toBe(5)
+    expect(snapshot.replaceGeneration).toBe(2)
+    expect(snapshot.lastRequestContext).toBeNull()
     expect(snapshot.events.map(event => [event.seq, event.type])).toEqual([
       [4, 'user/message'],
       [5, 'assistant/message'],
     ])
     const beforeCompaction = await ctx.sessionQuery.readSurface(session.id, SessionSeq(1))
     expect(beforeCompaction.capturedThroughSeq).toBe(1)
+    expect(beforeCompaction.replaceGeneration).toBe(0)
     expect(beforeCompaction.events).toEqual([first])
     const betweenCompactions = await ctx.sessionQuery.readSurface(session.id, retained.seq)
     expect(betweenCompactions.capturedThroughSeq).toBe(retained.seq)
+    expect(betweenCompactions.replaceGeneration).toBe(1)
     expect(betweenCompactions.events.map(event => event.seq)).toEqual([2, 3])
     await expect(ctx.sessionQuery.readSurface(session.id, null)).resolves.toMatchObject({ capturedThroughSeq: null, events: [] })
     await expect(ctx.sessionQuery.readSurface(session.id, SessionSeq(6))).rejects.toMatchObject({ code: 'SESSION_QUERY_EVENT_NOT_FOUND' })
@@ -1065,7 +1069,7 @@ describe('session-query exact reads', () => {
     const ctx = await liveContext()
     const session = ctx.sessions.create(SessionId('empty-surface'))
     await expect(ctx.sessionQuery.readSurface(session.id)).resolves.toMatchObject({
-      capturedThroughSeq: null,
+      capturedThroughSeq: null, replaceGeneration: 0, lastRequestContext: null,
       events: [],
     })
   })
@@ -1095,18 +1099,35 @@ describe('session-query exact reads', () => {
     const checkpoint = createUserMessage({
       content: [{ type: 'text', text: 'Later checkpoint' }], source: checkpointSource('later-summary'),
     })
-    events.push({
-      type: 'user/message', seq: SessionSeq(1), time: 11, data: checkpoint,
+    const firstRoute = { type: 'request/context', seq: SessionSeq(2), time: 12,
+      data: { provider: 'first', model: 'compact', contextWindow: 8000 } } satisfies SessionEvent<'request/context'>
+    const replacement = { type: 'user/message', seq: SessionSeq(4), time: 14, data: checkpoint,
       surfaceOp: { op: 'replace', startSeq: SessionSeq(0), endSeq: SessionSeq(0) },
-      sourceEventSeqs: [SessionSeq(0)],
-    })
+      sourceEventSeqs: [SessionSeq(0)] } satisfies SessionEvent<'user/message'>
+    const secondRoute = { type: 'request/context', seq: SessionSeq(6), time: 16,
+      data: { provider: 'second', model: 'expanded', contextWindow: 128_000 } } satisfies SessionEvent<'request/context'>
+    events.push(
+      { type: 'turn/start', seq: SessionSeq(1), time: 11, data: { turn: 1 } },
+      firstRoute,
+      { type: 'turn/end', seq: SessionSeq(3), time: 13, data: { turn: 1, reason: { kind: 'completed' } } },
+      replacement,
+      { type: 'turn/start', seq: SessionSeq(5), time: 15, data: { turn: 2 } },
+      secondRoute,
+      { type: 'turn/end', seq: SessionSeq(7), time: 17, data: { turn: 2, reason: { kind: 'completed' } } },
+    )
     TestPersistence.reset([{ meta, events }])
     const ctx = await liveContext()
     try {
       await ctx.plugin(TestPersistence)
-      await expect(ctx.sessionQuery.readSurface(meta.id)).resolves.toMatchObject({ events: [events[1]] })
+      const latest = await ctx.sessionQuery.readSurface(meta.id)
+      expect(latest).toMatchObject({ events: [replacement], replaceGeneration: 1, lastRequestContext: secondRoute })
+      Object.assign(latest.lastRequestContext?.data ?? {}, { contextWindow: 1 })
+      await expect(ctx.sessionQuery.readSurface(meta.id)).resolves.toMatchObject({ lastRequestContext: secondRoute })
+      await expect(ctx.sessionQuery.readSurface(meta.id, firstRoute.seq)).resolves.toMatchObject({
+        capturedThroughSeq: firstRoute.seq, events: [events[0]], replaceGeneration: 0, lastRequestContext: firstRoute,
+      })
       await expect(ctx.sessionQuery.readSurface(meta.id, SessionSeq(0))).resolves.toMatchObject({
-        capturedThroughSeq: 0, events: [events[0]],
+        capturedThroughSeq: 0, events: [events[0]], replaceGeneration: 0, lastRequestContext: null,
       })
       expect(ctx.sessions.get(meta.id)).toBeUndefined()
     } finally {
@@ -1131,6 +1152,7 @@ describe('session-query exact reads', () => {
     const result = await ctx.sessionQuery.readEvent({ sessionId: session.id, seq: SessionSeq(2), before: 1, after: 1 })
     expect([result.startSeq, result.endSeq, result.target.seq]).toEqual([1, 3, 2])
     expect(result.session).toEqual(session.header)
+    expect(result.target).not.toBe(session.eventAt(SessionSeq(2)))
     Object.assign(result.session, { createdAt: -1 })
     if (result.events[0]?.type !== 'user/message') throw new Error('expected user message')
     expect(() => {

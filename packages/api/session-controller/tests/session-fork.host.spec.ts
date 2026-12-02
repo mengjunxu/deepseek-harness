@@ -380,7 +380,8 @@ describe('sessions.fork', () => {
   it('cuts exactly inside a live open turn and preserves the source', async () => {
     const ctx = await composed()
     const source = await liveAgent(ctx, 'session-open', 1, 'open')
-    const boundary = source.snapshotEvents().at(-1)?.seq ?? 0
+    const original = source.snapshotEvents()
+    const boundary = original.at(-1)?.seq ?? 0
     const response = await remote(ctx).fork(request({ sessionId: source.id, atSeq: boundary }))
     expect(response.ok ? undefined : response.error).toBeUndefined()
     if (!response.ok) return
@@ -392,7 +393,10 @@ describe('sessions.fork', () => {
     const closer = child?.snapshotEvents().at(-1)
     expect(closer?.type === 'turn/end' && closer.data.reason).toEqual({ kind: 'forked' })
     expect(child?.inheritedEventCount).toBe(boundary + 1)
-    expect(source.snapshotEvents().at(-1)?.type).toBe('user/message')
+    expect(source.snapshotEvents()).toEqual(original)
+    const completed = source.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    expect(source.snapshotEvents()).toEqual([...original, completed])
+    expect(child?.snapshotEvents().at(-1)).toEqual(closer)
     await ctx.fiber.dispose()
   })
 
