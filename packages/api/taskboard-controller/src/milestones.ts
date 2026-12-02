@@ -1,5 +1,20 @@
 /** Per-Run milestone goals and advancement from the operator’s recorded decisions. */
-import type { TaskActivity, TaskRequirements } from './types.ts'
+import { isDeepStrictEqual } from 'node:util'
+import type { TaskActivity, TaskRequirements, TaskRevision } from './types.ts'
+
+/**
+ * Locate the requirements revision that introduced the Run's explicit workflow.
+ * @param revisions - immutable requirements in ascending revision order.
+ * @param revision - requirements revision selected for the Run.
+ * @returns the workflow's source revision, or undefined for a Run without a selected workflow.
+ */
+export function planRevisionAt(revisions: readonly TaskRevision[], revision: number): number | undefined {
+  let index = revision - 1
+  const workflow = revisions[index]?.workflow
+  if (!workflow) return undefined
+  while (index > 0 && isDeepStrictEqual(revisions[index - 1]?.workflow, workflow)) index--
+  return index + 1
+}
 
 /**
  * Locate the next stage after human decisions on the current requirements.

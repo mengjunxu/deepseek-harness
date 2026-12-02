@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { runCriteria } from './milestones.ts'
+import { planRevisionAt, runCriteria } from './milestones.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Domain, DomainTransaction } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
@@ -10,7 +10,8 @@ import { checkRelations } from './relations.ts'
 import { startCommand, taskboardDomain, type TaskRecord } from './domain.ts'
 import { operatorStartFingerprint, reviewFingerprint } from './execution.ts'
 import { matchesInputConfirmation } from './run-input.ts'
-import { continuesSession, matchesWorkspace, runAuthorization, runExitObservation, validationResults, verifyCriteria,
+import { continuesSession, deliveryReference, matchesWorkspace, resolveDeliveryArtifact, runAuthorization, runExitObservation,
+  validationResults, verifyCriteria,
   verifyNativeSuccessor, verifyReviewEvidence, verifyReturnAssessment, verifyProjectCheck,
   type SavedTaskRun, type TaskDelivery, type TaskReview, type TaskRun } from './execution-domain.ts'
 import type { CommandId, DeliveryId, ProjectId, TaskboardRestore, TaskId, TaskRunId } from './types.ts'
@@ -103,6 +104,7 @@ function validateRunHistory(task: TaskRecord, runs: ReadonlyMap<TaskRunId, Saved
       const { commandId, projectId, taskId, expectedVersion, whenReady, mode, previousRun, materials } = current
       if (!current.model || !run.workspacePlan) throw new Error('backup has incomplete Run authorization')
       const request = startCommand.parse({ commandId, projectId, taskId, expectedVersion, mode, previousRun, materials, whenReady,
+        ...(current.artifacts && { artifacts: current.artifacts }),
         ...(current.authorization.retainCodelyHistory && { retainCodelyHistory: true }),
         ...(current.authorization.persistNativeThread && { persistNativeThread: true }),
         ...(current.authorization.executor !== 'dsh-sdk' && { nativeExecutor: current.authorization.executor }),
@@ -208,6 +210,7 @@ function validateRelations(snapshot: Payload): void {
     }
     const prior = a.previousRun ? runs.get(a.previousRun) : undefined
     const project = projects.get(a.projectId)
+    for (const artifact of a.artifacts ?? []) resolveDeliveryArtifact(a.projectId, artifact, deliveries.get(artifact.deliveryId))
     if (!isDeepStrictEqual(a.projectScript, project?.project.projectScript) || (a.projectScript && !a.authorization)) {
       throw new Error('backup has inconsistent project script authorization')
     }
@@ -324,8 +327,10 @@ export class TaskboardBackup {
     if (!project) throw new Error('unknown project')
     const tasks = data.tasks.filter(item => item.task.projectId === projectId)
       .map(({ task, revisions, activity, modelReviews }) => ({ task, revisions, activity, ...(modelReviews && { modelReviews }) }))
+    const requirements = new Map(tasks.map(({ task, revisions }) => [task.id, revisions]))
     const runs = data.runs.filter(run => run.admission.projectId === projectId).map(run => ({
       authorization: runAuthorization(run),
+      planRevision: planRevisionAt(requirements.get(run.admission.taskId) ?? [], run.taskRevision),
       runId: run.admission.runId, taskId: run.admission.taskId, previousRun: run.admission.previousRun,
       sessionId: run.admission.session.sessionId, ...(run.previousCheckpoint && { previousCheckpoint: run.previousCheckpoint }),
       ...(run.admission.model && { route: { provider: run.admission.session.provider, model: run.admission.model } }),
@@ -336,9 +341,10 @@ export class TaskboardBackup {
       ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
       ...(run.codelyCheckpoint && { codelyCheckpoint: run.codelyCheckpoint }),
       lastEvent: run.lastEvent, selectedMaterials: run.admission.materials,
+      ...(run.admission.artifacts && { selectedArtifacts: run.admission.artifacts }),
     }))
     const deliveries = data.deliveries.filter(item => item.projectId === projectId)
-      .map(delivery => ({ ...delivery, validationResults: validationResults(delivery) }))
+      .map(delivery => ({ ...delivery, reference: deliveryReference(delivery), validationResults: validationResults(delivery) }))
     const reviews = data.reviews.filter(item => item.projectId === projectId)
     return JSON.stringify({ format: 'dsh-taskboard-handoff', version: 1, project: project.project, tasks, runs, deliveries, reviews }, null, 2)
   }

@@ -1,10 +1,11 @@
 /** Authenticated Web Host commands for Taskboard project bindings, requirements and history. */
 import { isDeepStrictEqual } from 'node:util'
-import { nextMilestone } from './milestones.ts'
+import { nextMilestone, planRevisionAt } from './milestones.ts'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { TaskWorkspaces, type TaskWorkspacePlan, type WorkspaceConfig } from './workspaces.ts'
-import { activeLeases, matchesWorkspace, reviewCommand, runAuthorization, runExitObservation, validationResults,
+import { activeLeases, deliveryArtifactReference, deliveryReference, matchesWorkspace, resolveDeliveryArtifact, reviewCommand,
+  runAuthorization, runExitObservation, validationResults,
   type RuntimeBinding, type TaskDelivery } from './execution-domain.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { TaskRunId } from './execution-domain.ts'
@@ -21,7 +22,7 @@ import { TeamAccounts, requireEditor, type MemberProof } from './team.ts'
 import { teamRoute } from './team-http.ts'
 import { RunDispatch } from './dispatch.ts'
 import { TaskboardBackup } from './backup.ts'
-import { readPriorRunHistory, verifyPriorSession } from './session-recovery.ts'
+import { readPriorRunHistory, recoverSessionPosition, verifyPriorSession } from './session-recovery.ts'
 import { precedingCheckpoint, previewInput, retainRunHistory, runRequirements, savedTaskInput } from './run-input.ts'
 import { RunInteractions, interactionReply } from './interactions.ts'
 import { assessCoverage, type CoverageReviewConfig } from './model-review.ts'
@@ -33,10 +34,11 @@ import {
 } from './domain.ts'
 import type {
   ProjectMember, CreateMember, ChangeMember, TaskActivityCursor, TaskActivityPage,
-  DeliveryFileDiff, DeliveryId, DeliverySummary, ProjectCreateCommand, ProjectId, TaskActivity, TaskboardProject,
+  DeliveryArtifact, DeliveryArtifactReference, DeliveryFileDiff, DeliveryId, DeliverySummary, ProjectCreateCommand, ProjectId,
+  TaskActivity, TaskboardProject,
   TaskCommand, TaskRelations, TaskCommentCommand, TaskDeliveryDetail, TaskDetail, TaskId,
   TaskInteractionReply, TaskOrderCommand, TaskPendingInteraction, TaskReceipt, TaskRequirements, TaskRequirementsCommand,
-  ModelReviewAttempt, ModelReviewCommand, TaskReviewCommand, RunTaskSpec, TaskRunInputSnapshot,
+  ModelReviewAttempt, ModelReviewCommand, RunInputEvidence, TaskReviewCommand, RunTaskSpec, TaskRunInputSnapshot,
   NativeTaskExecutor, TaskRunSummary, TaskStartCommand, TaskStartReceipt, TaskStopCommand, TaskView, WorkspaceInspection,
   TaskboardCard, TaskboardExecutionRoute, TaskboardInbox, TaskboardProjectMemory, TaskboardRestore, TaskboardSdkRoute,
   TaskRunInputPreview, TaskRunPreviewRequest,
@@ -128,6 +130,8 @@ interface Config {
   stopTimeoutMs?: number
   /** Maximum simultaneous Runs in independent workspaces. */
   maxParallelRuns?: number
+  /** Optional cap on claimed repair Runs per task after human returns. */
+  maxRepairRunsPerTask?: number
   /** Maximum bytes buffered for one team member edit or comment. */
   memberRequestMaxBytes?: number
   /** Maximum duration of each Git subprocess in milliseconds. */
@@ -144,6 +148,7 @@ interface Config {
 export default class TaskboardController extends TypertRemoteService {
   static Config: z<Config, WorkspaceConfig & {
     maxParallelRuns: number
+    maxRepairRunsPerTask?: number | undefined
     memberRequestMaxBytes: number
     stopTimeoutMs: number
     execution?: ResolvedExecutionConfig | undefined
@@ -152,6 +157,7 @@ export default class TaskboardController extends TypertRemoteService {
     worktreeRoot: z.string().required(),
     memberRequestMaxBytes: z.natural().min(1).default(262144),
     maxParallelRuns: z.natural().min(1).max(32).default(1),
+    maxRepairRunsPerTask: z.union([z.natural().max(Number.MAX_SAFE_INTEGER), z.const(undefined)]),
     stopTimeoutMs: z.natural().min(1).max(2_147_483_647).default(10_000),
     gitTimeoutMs: z.natural().min(1).default(30_000),
     gitOutputMaxBytes: z.natural().min(1).default(16 * 1024 * 1024),
@@ -181,6 +187,7 @@ export default class TaskboardController extends TypertRemoteService {
   private accounts!: TeamAccounts
   private readonly memberRequestMaxBytes: number
   private readonly maxParallelRuns: number
+  private readonly maxRepairRunsPerTask: number | undefined
   private readonly stopTimeoutMs: number
   private readonly reviewsInFlight = new Set<Promise<ModelReviewAttempt>>()
   private readonly reviewConfig: CoverageReviewConfig | undefined
@@ -202,6 +209,7 @@ export default class TaskboardController extends TypertRemoteService {
     const resolved = TaskboardController.Config(config)
     this.memberRequestMaxBytes = resolved.memberRequestMaxBytes
     this.maxParallelRuns = resolved.maxParallelRuns
+    this.maxRepairRunsPerTask = resolved.maxRepairRunsPerTask
     this.stopTimeoutMs = resolved.stopTimeoutMs
     this.reviewConfig = resolved.review
     this.executionConfig = resolved.execution
@@ -283,12 +291,40 @@ export default class TaskboardController extends TypertRemoteService {
     const run = this.inputRun(projectId, taskId, runId)
     const { workspace, model, session, confirmedInput } = run.admission
     const input = savedTaskInput(run)
+    const planRevision = planRevisionAt(this.domain.table('tasks').get(taskId)?.revisions ?? [], run.taskRevision)
     return structuredClone({ format: 'dsh-task-spec', version: 1, projectId, taskId, runId, revision: run.taskRevision,
+      ...(planRevision !== undefined && { planRevision }),
       workspace, ...(run.admission.projectScript && { projectScript: run.admission.projectScript }),
       route: model ? { provider: session.provider, model } : null, authorization: runAuthorization(run) ?? null,
       previousCheckpoint: run.previousCheckpoint ?? null,
       ...(confirmedInput && { inputBudget: { inputBytes: Buffer.byteLength(JSON.stringify(input)), maxBytes: confirmedInput.maxBytes } }),
       input })
+  }
+
+  /**
+   * Inspect original SDK receipt evidence independently of the directory lease.
+   * @param projectId - project owning the Run.
+   * @param taskId - task owning the Run.
+   * @param runId - queue entry or Run selected by the operator.
+   * @returns a matching durable receipt and its turn ending, or the available evidence status.
+   */
+  @Remote
+  async inspectRunInputEvidence(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): Promise<RunInputEvidence> {
+    const run = this.inputRun(projectId, taskId, runId)
+    if (run.generation === null || (!run.inputAttemptedAt && !run.receipt)) return { status: 'not-attempted' }
+    const { configurationRef, session } = run.admission
+    const config = this.executionConfig
+    if (!config || config.reference !== configurationRef || !/^[a-f\d-]{36}$/i.test(session.sessionId)
+      || session.home !== join(config.sessionRoot, session.sessionId)) return { status: 'unavailable' }
+    try {
+      const observed = await recoverSessionPosition(run, this.lifetime.signal)
+      if (!observed) return { status: 'unconfirmed' }
+      const { receipt, position, outcome } = observed
+      return { status: 'observed', receipt, position, outcome: typeof outcome === 'object' ? 'failed' : outcome ?? null }
+    } catch (_error) {
+      this.lifetime.signal.throwIfAborted()
+      return { status: 'unavailable' }
+    }
   }
 
   private inputRun(projectId: ProjectId, taskId: TaskId, runId: TaskRunId) {
@@ -366,7 +402,7 @@ export default class TaskboardController extends TypertRemoteService {
         : this.write('commented', input, { member, comment: input.text }), this.memberRequestMaxBytes)
       web.effect(() => web.webServer.register(route), 'taskboard: team access')
     })
-    this.executions = new TaskExecutions(this.domain, this.maxParallelRuns)
+    this.executions = new TaskExecutions(this.domain, this.maxParallelRuns, this.maxRepairRunsPerTask)
     this.backups = new TaskboardBackup(this.domain)
     this.interactions = new RunInteractions(this.executions)
     this.stops = new RunStops(this.executions, this.stopTimeoutMs, (run) => {
@@ -417,7 +453,7 @@ export default class TaskboardController extends TypertRemoteService {
           }
           return {
             cwd: session.workspace, dshHome: session.home, provider: config.provider, model: config.model,
-            env: { ...scrubbedParentEnv(), ...config.env },
+            env: { ...scrubbedParentEnv(), ...config.env, DSH_TASKBOARD_REQUEST_BUDGET_ID: `taskboard/${projectId}/${taskId}` },
             ...(run.admission.authorization?.retainCodelyHistory && { codelyHistory: resumeCodelyHistory ?? 'retain' as const }),
             ...(resumeNativeThread && { resumeNativeThread }),
             ...(run.admission.authorization?.persistNativeThread && { persistNativeThread: true as const }),
@@ -572,7 +608,7 @@ export default class TaskboardController extends TypertRemoteService {
     return record
   }
 
-  private previewInput(record: TaskRecord, admission: Pick<TaskStartCommand, 'materials'> & { projectMemory?: TaskboardProjectMemory | undefined }) {
+  private previewInput(record: TaskRecord, admission: Pick<TaskStartCommand, 'materials' | 'artifacts'> & { projectMemory?: TaskboardProjectMemory | undefined }) {
     const review = record.lastReview ? this.domain.table('reviews').get(record.lastReview) : undefined
     return savedTaskInput({ input: runRequirements(record, review), admission })
   }
@@ -587,13 +623,13 @@ export default class TaskboardController extends TypertRemoteService {
 
   /**
    * Prepare the exact new SDK message without queuing or opening a Session.
-   * @param request - task version, route, predecessor and explicitly selected text.
+   * @param request - task version, route, predecessor, selected text and artifact references.
    * @returns the input, recovery point, budget and confirmation digest when the message fits.
    */
   @Remote
   async previewRunInput(request: TaskRunPreviewRequest): Promise<TaskRunInputPreview> {
     const parsed = runPreviewRequest.parse(request)
-    const { projectId, taskId, previousRun, materials, mode, confirmedRoute,
+    const { projectId, taskId, previousRun, materials, artifacts, mode, confirmedRoute,
       confirmedProjectMemoryRevision, includePreviousHistory } = parsed
     if ((mode === 'resume' || includePreviousHistory) && !previousRun) throw new Error('previous run does not match task')
     if (includePreviousHistory && mode !== 'fresh') throw new Error('previous history requires a fresh SDK Session')
@@ -605,20 +641,23 @@ export default class TaskboardController extends TypertRemoteService {
     const delivery = deliveryId ? this.domain.table('deliveries').get(deliveryId) : undefined
     const checkpoint = previous ? precedingCheckpoint(previous, delivery) : null
     const projectMemory = selectProjectMemory(this.projectEntry(projectId).projectMemory, confirmedProjectMemoryRevision)
-    const input = this.previewInput(record, { materials, projectMemory })
+    for (const artifact of artifacts ?? []) {
+      resolveDeliveryArtifact(projectId, artifact, this.domain.table('deliveries').get(artifact.deliveryId))
+    }
+    const input = this.previewInput(record, { materials, artifacts, projectMemory })
     const history = includePreviousHistory && previous ? await this.includeRunHistory(previous, config, input, maxBytes) : undefined
     return previewInput(parsed, mode, config, { ...input, ...(history && { previousHistory: history }) }, checkpoint, maxBytes)
   }
 
   /**
    * Queue a confirmed task snapshot and a Host-selected SDK route, with an explicit Session continuation option.
-   * @param request - operator command, directory selection and explicit materials.
+   * @param request - operator command, directory selection, materials and confirmed artifact references.
    * @returns the original queue receipt and Run ID on equivalent replays.
    */
   @Remote
   async startRun(request: TaskStartCommand): Promise<TaskStartReceipt> {
     const parsed = startCommand.parse(request)
-    const { projectId, taskId, commandId, expectedVersion, previousRun, confirmation, materials, mode } = parsed
+    const { projectId, taskId, commandId, expectedVersion, previousRun, confirmation, materials, artifacts, mode } = parsed
     if (parsed.whenReady && (mode !== 'fresh' || confirmation !== null)) {
       throw new Error('automatic claim requires a fresh isolated workspace')
     }
@@ -632,10 +671,11 @@ export default class TaskboardController extends TypertRemoteService {
       if (!isDeepStrictEqual(project.projectScript, parsed.confirmedScript)) throw new Error('project script differs from the Run confirmation')
       if (parsed.confirmedInput && (parsed.nativeExecutor || !expected)) throw new Error('input confirmation requires an explicit SDK model route')
       const confirmedInput = parsed.confirmedInput && { digest: parsed.confirmedInput, maxBytes: await this.inputBudget(config) }
+      if (artifacts && !confirmedInput) throw new Error('delivery artifacts require a confirmed SDK input')
       let previousHistory
       if (parsed.includePreviousHistory) {
         if (!confirmedInput || !previousRun || mode !== 'fresh') throw new Error('previous history requires a confirmed fresh SDK Run')
-        const input = this.previewInput(this.previewTask(parsed), { materials, projectMemory })
+        const input = this.previewInput(this.previewTask(parsed), { materials, artifacts, projectMemory })
         const source = this.priorRun(projectId, taskId, previousRun)
         previousHistory = await this.includeRunHistory(source, config, input, confirmedInput.maxBytes)
       }
@@ -679,7 +719,7 @@ export default class TaskboardController extends TypertRemoteService {
         authorization: { executor, routeSelection: expected ? 'operator-confirmed' : 'deployment-default',
           ...(parsed.retainCodelyHistory && { retainCodelyHistory: parsed.retainCodelyHistory }),
           ...(parsed.persistNativeThread && { persistNativeThread: parsed.persistNativeThread }) },
-        ...patchDigest !== undefined && { sdkPatchDigest: patchDigest }, materials, feedback: [],
+        ...patchDigest !== undefined && { sdkPatchDigest: patchDigest }, materials, ...(artifacts && { artifacts }), feedback: [],
         workspace: { directory, branch, baseline },
         session: prior?.session ?? {
           sessionId: runId, home: join(config.sessionRoot, runId), workspace: directory, provider: config.provider,
@@ -802,7 +842,7 @@ export default class TaskboardController extends TypertRemoteService {
     const goal = position && workflow?.template === 'task.milestone.v1' && workflow.steps[position - 1]
     const milestone = goal && { position, total: workflow.steps.length, goal }
     return structuredClone({ ...summarizeDelivery(delivery, task.task.revision), ...(milestone && { milestone }),
-      changes, knownIssues, unfinished,
+      reference: deliveryReference(delivery), changes, knownIssues, unfinished,
       verification, validationResults: validationResults(delivery), code: code ?? null,
       modelReviewStatus: modelReviews.at(-1)?.state ?? delivery.modelReviewStatus ?? null, modelReviews,
       reviewRoute: route ? { provider: route.provider, model: route.model, maxAttempts: route.maxAttempts } : null })
@@ -908,6 +948,22 @@ export default class TaskboardController extends TypertRemoteService {
     const { delivery, workspace } = this.deliveryTarget(projectId, taskId, deliveryId)
     if (!delivery.code) throw new Error('delivery has no verified code snapshot')
     return this.workspaces.readDeliveryFile(workspace.directory, delivery.code, path, this.lifetime.signal)
+  }
+
+  /**
+   * Resolve an exact Delivery artifact reference in its original project and task.
+   * @param reference - Delivery identity and one file path or check from its inventory.
+   * @returns saved validation evidence, or a bounded file comparison when the workspace still matches.
+   */
+  @Remote
+  async readDeliveryArtifact(reference: DeliveryArtifactReference): Promise<DeliveryArtifact> {
+    const target = deliveryArtifactReference.parse(reference)
+    const { delivery, workspace } = this.deliveryTarget(target.projectId, target.taskId, target.deliveryId)
+    const artifact = resolveDeliveryArtifact(target.projectId, target, delivery)
+    if (artifact.kind === 'validation') return artifact
+    const { file, code } = artifact
+    const diff = await this.workspaces.readDeliveryFile(workspace.directory, code, file.path, this.lifetime.signal)
+    return { kind: 'file', file: structuredClone(file), diff }
   }
 
   /**

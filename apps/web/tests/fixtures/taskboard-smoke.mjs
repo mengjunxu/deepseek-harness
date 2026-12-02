@@ -56,6 +56,7 @@ const scriptScope = process.argv.includes('--script-scope')
 const macosScope = process.argv.includes('--macos-scope') || hostCrash || forceTimeout || scriptScope
 const interactionProbe = process.argv.includes('--interactions')
 const disconnectProbe = process.argv.includes('--disconnect-sdk')
+const taskBudgetProbe = process.argv.includes('--task-budget')
 const interruptedSwitch = process.argv.includes('--native-stop-switch')
 const successorReply = interruptedSwitch ? Promise.withResolvers() : undefined
 const handoffLine = interruptedSwitch ? 'handoff-' + randomUUID() : undefined
@@ -583,7 +584,8 @@ async function verifyInteractions(rpc, projectId, confirmation) {
 }
 
 async function verifyDisconnect(rpc, projectId, confirmation) {
-  const first = await createStartRequest(rpc, projectId, confirmation, 'Reconcile the committed Session after SDK disconnect')
+  const first = await createStartRequest(rpc, projectId, confirmation,
+    'Reconcile the committed Session after SDK disconnect', 'Disconnected SDK Run')
   const next = await createStartRequest(rpc, projectId, confirmation, 'Wait for independent evidence of runtime exit')
   const firstRun = await rpc('startRun', { request: first })
   const nextRun = await rpc('startRun', { request: next })
@@ -595,6 +597,7 @@ async function verifyDisconnect(rpc, projectId, confirmation) {
   assert.equal(queued.state, 'queued')
   assert.equal(queued.inputAttemptedAt, null)
   assert.equal(modelRequests.length, 1)
+  assert.deepEqual(await rpc('inspectRunInputEvidence', { projectId, taskId: next.taskId, runId: nextRun.runId }), { status: 'not-attempted' })
   await rpc('cancelQueuedRun', { request: {
     commandId: randomUUID(), projectId, taskId: next.taskId, runId: nextRun.runId, expectedVersion: queuedTask.version,
   } })
@@ -606,7 +609,55 @@ async function verifyDisconnect(rpc, projectId, confirmation) {
   const { runs: [stopped] } = await rpc('detail', { projectId, taskId: first.taskId })
   assert.equal(stopped.state, process.platform === 'darwin' ? 'interrupted' : 'running')
   assert.equal(stopped.lastEvent?.seq, recovered.lastEvent.seq)
-  return { committedEndingRecovered: true, disconnectHeldLease: true, inputSentOnce: true }
+  await server.stop()
+  server = await boot(true)
+  const target = { projectId, taskId: first.taskId, runId: firstRun.runId }
+  const beforeCheck = await server.rpc('detail', { projectId, taskId: first.taskId })
+  const observation = await server.rpc('inspectRunInputEvidence', target)
+  assert.equal(observation.status, 'observed')
+  assert.equal(observation.receipt, recovered.receipt)
+  assert.equal(observation.outcome, 'finished')
+  assert.ok(observation.position.seq >= recovered.lastEvent.seq)
+  await assert.rejects(server.rpc('inspectRunInputEvidence', { ...target, taskId: next.taskId }), /unknown Run input/)
+  const source = join(root, 'sessions', recovered.sessionId)
+  const withheld = join(root, 'withheld-reconciliation-session')
+  await rename(source, withheld)
+  try {
+    assert.deepEqual(await server.rpc('inspectRunInputEvidence', target), { status: 'unconfirmed' })
+  } finally {
+    await rename(withheld, source)
+  }
+  const { inspectSdkSessionReceipt } = await import('./taskboard-browser.mjs')
+  await inspectSdkSessionReceipt(server.url, server.cookie, task.title, recovered.receipt)
+  assert.deepEqual(await server.rpc('detail', { projectId, taskId: first.taskId }), beforeCheck)
+  assert.equal(modelRequests.length, 1)
+  return { committedEndingRecovered: true, disconnectHeldLease: true, inputSentOnce: true, inspectedAfterRestart: true }
+}
+
+async function verifyTaskBudget(projectId, confirmation) {
+  const first = await createStartRequest(server.rpc, projectId, confirmation, 'Use one model request from the task allowance')
+  const { taskId } = first
+  const { runId } = await server.rpc('startRun', { request: first })
+  const started = await pollRun(server.rpc, projectId, taskId, run => run.state === 'finished' || run.state === 'failed')
+  assert.equal(started.state, 'finished', JSON.stringify(started.sdkFailure))
+  assert.equal(modelRequests.length, 1)
+  await server.stop()
+  server = await boot(true)
+  const { task } = await server.rpc('detail', { projectId, taskId })
+  const planned = await server.rpc('planTask', { request: { projectId, taskId, commandId: randomUUID(), expectedVersion: task.version } })
+  await server.rpc('startRun', { request: {
+    ...first, commandId: randomUUID(), expectedVersion: planned.version, previousRun: runId,
+    confirmation: await server.rpc('inspectProject', { projectId }),
+  } })
+  const refused = await pollRun(server.rpc, projectId, taskId, run => run.runId !== runId && run.state === 'failed')
+  assert.notEqual(refused.sessionId, started.sessionId)
+  assert.deepEqual(refused.sdkFailure, { code: 'LOCAL_REQUEST_BUDGET_EXHAUSTED' })
+  assert.equal(modelRequests.length, 1)
+  const separate = await createStartRequest(server.rpc, projectId, confirmation, 'A separate Task has its own allowance')
+  await server.rpc('startRun', { request: separate })
+  await pollRun(server.rpc, projectId, separate.taskId, run => run.state === 'finished')
+  assert.equal(modelRequests.length, 2)
+  return { separateSessions: true, exhaustedAcrossRestart: true, separateTaskAdmitted: true, modelRequests: 2 }
 }
 
 async function verifyTaskTools(rpc, projectId, confirmation) {
@@ -670,6 +721,15 @@ async function verifyDelivery(rpc, projectId, confirmation) {
   assert.equal(evidence.code.fingerprint, firstDelivery.snapshot)
   assert.equal(evidence.code.baseline, confirmation.head)
   assert.deepEqual(evidence.code.files, [{ path: 'notes.txt', status: 'modified' }])
+  const fileReference = { ...evidence.reference, kind: 'file', path: 'notes.txt' }
+  const checkReference = { ...evidence.reference, kind: 'validation', check: result.check }
+  const readArtifact = reference => rpc('readDeliveryArtifact', { reference })
+  assert.deepEqual(await readArtifact(fileReference), { kind: 'file', file: evidence.code.files[0], diff })
+  assert.deepEqual(await readArtifact(checkReference), { kind: 'validation', result })
+  await assert.rejects(readArtifact({ ...fileReference, version: fileReference.version + 1 }), /differs from the sealed version/)
+  await assert.rejects(readArtifact({ ...fileReference, path: '../secrets' }), /outside the delivery snapshot/)
+  await assert.rejects(readArtifact({ ...checkReference, check: 'npm-build' }), /unknown delivery check/)
+  await assert.rejects(readArtifact({ ...checkReference, projectId: nextProjectId }), /unknown delivery target/)
   assert.deepEqual(evidence.verification, [{ criterion: 'Record a receipt', status: 'not-run', evidence: 'Fixture has no automated check' }])
   const reviewPackage = await rpc('exportReviewPackage', identify)
   assert.deepEqual(JSON.parse(reviewPackage), {
@@ -695,6 +755,8 @@ async function verifyDelivery(rpc, projectId, confirmation) {
   await writeFile(join(projectRoot, 'notes.txt'), 'unsaved change after delivery\n')
   await assert.rejects(decide({ ...decision, waivers }), /requirements or code have changed/)
   await assert.rejects(readDiff(), /delivery workspace has changed/)
+  await assert.rejects(readArtifact(fileReference), /delivery workspace has changed/)
+  assert.deepEqual(await readArtifact(checkReference), { kind: 'validation', result })
   await writeFile(join(projectRoot, 'notes.txt'), reviewedNotes)
   const revision = await rpc('editTask', { request: {
     commandId: randomUUID(), projectId, taskId, expectedVersion: task.version,
@@ -709,12 +771,36 @@ async function verifyDelivery(rpc, projectId, confirmation) {
   const nextFinished = await pollRun(rpc, nextProjectId, next.taskId, run => run.runId === nextRun.runId && run.state === 'finished')
   assert.ok(nextFinished.receipt)
   assert.equal(nextFinished.endReason, 'execution ended without a delivery')
-  const retry = await rpc('startRun', { request: {
-    ...start, commandId: randomUUID(), expectedVersion: returned.version, previousRun: runId, confirmation: await rpc('inspectProject', { projectId }),
-  } })
+  const { provider, model } = await rpc('executionRoute', { projectId })
+  const artifacts = [fileReference, checkReference]
+  const request = { projectId, taskId, expectedVersion: returned.version, previousRun: runId, materials: [],
+    confirmedRoute: { provider, model }, artifacts }
+  const checked = await rpc('previewRunInput', { request })
+  assert.ok(checked.confirmation)
+  assert.deepEqual(checked.input.artifacts, artifacts)
+  const startRetry = { ...request, commandId: randomUUID(), confirmation: await rpc('inspectProject', { projectId }) }
+  await assert.rejects(rpc('startRun', { request: startRetry }), /require a confirmed SDK input/)
+  await assert.rejects(rpc('startRun', { request: { ...startRetry, confirmedInput: checked.confirmation, artifacts: [fileReference] } }),
+    /differs from the Run preview/)
+  await assert.rejects(rpc('previewRunInput', { request: { ...request, artifacts: [fileReference, fileReference] } }), /duplicate delivery artifact/)
+  await assert.rejects(rpc('previewRunInput', { request: { projectId: nextProjectId, taskId: next.taskId,
+    expectedVersion: (await rpc('detail', { projectId: nextProjectId, taskId: next.taskId })).task.version,
+    previousRun: nextRun.runId, confirmedRoute: { provider, model }, materials: [], artifacts } }), /unknown delivery target/)
+  if (backupProbe) {
+    await rpc('startRun', { request: { ...startRetry, confirmedInput: checked.confirmation } })
+  } else {
+    const { queueWithDeliveryReferences } = await import('./taskboard-browser.mjs')
+    await queueWithDeliveryReferences(server.url, server.cookie, task.title)
+  }
+  const retry = (await rpc('detail', { projectId, taskId })).runs.at(-1)
+  const retrySpec = await rpc('runTaskSpec', { projectId, taskId, runId: retry.runId })
+  assert.deepEqual(retrySpec.input, checked.input)
   await pollRun(rpc, projectId, taskId, run => run.runId === retry.runId && run.state === 'finished')
   assert.match(modelRequests[7], new RegExp(feedback))
   assert.match(modelRequests[7], /Keep the notes filename/)
+  assert.ok(JSON.parse(modelRequests[7]).messages.some(message =>
+    message.role === 'user' && (typeof message.content === 'string' ? message.content === JSON.stringify(checked.input)
+      : message.content.some(block => block.type === 'text' && block.text === JSON.stringify(checked.input)))))
   assert.deepEqual(taskToolResult(modelRequests[8], 8).workflow, { template: 'task.standard.v1', steps: ['Inspect the sealed change', 'Record verification'] })
   assert.equal(taskToolResult(modelRequests[8], 8).riskLevel, 'low')
   assert.equal(taskToolResult(modelRequests[8], 8).constraints, 'Keep the notes filename')
@@ -747,8 +833,22 @@ async function verifyDelivery(rpc, projectId, confirmation) {
   assert.equal(done.reviews.at(-1).commandId, finalDecision.commandId)
   assert.equal(done.activity.filter(entry => entry.commandId === finalDecision.commandId).length, 1)
   assert.deepEqual(done.reviews.map(review => [review.verdict, review.deliveryId]), [['return', firstDelivery.id], ['accept', updatedDelivery.id]])
+  const handoff = JSON.parse(await rpc('exportHandoff', { projectId }))
+  assert.deepEqual(handoff.deliveries.find(item => item.id === firstDelivery.id).reference, evidence.reference)
+  assert.deepEqual(handoff.runs.find(item => item.runId === retry.runId).selectedArtifacts, artifacts)
+  if (!backupProbe) {
+    const archive = await rpc('exportBackup', {})
+    await server.stop()
+    server = await boot(true, join(root, 'delivery-reference-restore'))
+    const altered = JSON.parse(archive)
+    altered.payload.runs.find(run => run.admission.runId === retry.runId).admission.artifacts[0].path = 'omitted.txt'
+    await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(altered) }), /outside the delivery snapshot/)
+    await server.rpc('restoreBackup', { archive })
+    assert.deepEqual(await server.rpc('runTaskSpec', { projectId, taskId, runId: retry.runId }), retrySpec)
+    assert.deepEqual(await server.rpc('readDeliveryArtifact', { reference: checkReference }), { kind: 'validation', result })
+  }
   return { invalidEvidenceRejected: true, deliverySealed: true, humanReviewRequired: true, queuedRunReceivedInput: true,
-    staleCodeAndRequirementsRejected: true, feedbackReachedRetry: true, acceptedWithWaiver: true }
+    staleCodeAndRequirementsRejected: true, feedbackReachedRetry: true, acceptedWithWaiver: true, artifactReferences: true }
 }
 
 async function verifyDispatch(rpc, projectId, confirmation, modelRequests) {
@@ -1764,7 +1864,7 @@ async function verifyTeam(projectId) {
   await status(member(key, projectId, { ...edit, member: { id, name: 'Owner' } }), 400)
   await status(member(key, projectId, { ...edit, action: 'accepted' }), 400)
   const methods = ['startRun', 'answerRunInteraction', 'reviewDelivery', 'exportBackup', 'changeMember', 'projectMembers',
-    'executionRoute', 'setProjectMemory', 'previewRunInput']
+    'executionRoute', 'setProjectMemory', 'previewRunInput', 'readDeliveryArtifact', 'inspectRunInputEvidence']
   for (const name of methods) {
     const method = 'taskboard/' + name
     await status(fetch(new URL('/api/' + method, server.url), { method: 'POST', headers: {
@@ -2532,12 +2632,24 @@ try {
   const sdkPatches = lostReceipt || hostCrashLostReceipt || failedRecovery ? [await lossOfSdkReplyPatch()]
     : hostCrashBeforeReceipt ? [await withholdSdkPromptPatch()] : liveTurnOwnership ? [await prependIndependentPromptPatch()] : []
   if (parallel || denied || resume || macosScope || hostCrashBeforeReceipt || interactionProbe || disconnectProbe || projectMemoryProbe || runContextProbe
+    || taskBudgetProbe
     || missingPreference || nativeExecutor || milestoneProbe || taskToolsProbe || deliveryProbe || browserRunProbe || failedRetryProbe || liveTurnOwnership || prDelivery) {
     const invalid = join(root, 'invalid-approval.yml')
     if (denied) await writeFile(invalid, '- id: approval\n  config:\n    policy: invalid-test-policy\n')
     await once(model.listen(0, '127.0.0.1'), 'listening')
-    const scopeFixture = resume && process.platform !== 'darwin' ? 'taskboard-text-only-scope' : undefined
+    // Delivery uses only SDK-local filesystem and Taskboard handlers.
+    const noChildTools = resume || projectMemoryProbe || runContextProbe || taskBudgetProbe || milestoneProbe || (deliveryProbe && !backupProbe)
+    const scopeFixture = noChildTools && process.platform !== 'darwin' ? 'taskboard-text-only-scope' : undefined
     const patches = denied ? [invalid] : interactionProbe || browserRunProbe ? [await interactionPatch()] : disconnectProbe ? [await disconnectPatch()] : sdkPatches
+    if (taskBudgetProbe) {
+      const readme = await readFile(new URL('../../../../packages/api/taskboard-controller/README.md', import.meta.url), 'utf8')
+      const block = readme.split('### Limit work per task')[1].match(/^```yaml\n([\s\S]+?)\n```/m)?.[1]
+      assert.ok(block, 'Taskboard README contains the task budget patch')
+      const budget = join(root, 'task-budget.yml')
+      await writeFile(budget, block.replace('/absolute/private/taskboard-requests.db', JSON.stringify(join(root, 'requests.db')))
+        .replace('maxRequests: 10', 'maxRequests: 1'))
+      patches.push(budget)
+    }
     if (nativeExecutor) {
       const { nativeFixture } = await import('./taskboard-native.mjs')
       native = await nativeFixture(nativeExecutor, root, installedCliIndex !== -1, {
@@ -2979,7 +3091,7 @@ try {
     first.input.acceptance = ['Publish notes', 'Synchronize the details']
     const firstDelivery = tampered.payload.deliveries.find(delivery => delivery.runId === first.admission.runId)
     firstDelivery.verification = first.input.acceptance.map(criterion => ({ ...firstDelivery.verification[0], criterion }))
-    await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(tampered) }), /milestone differs from human acceptance history/)
+    await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(tampered) }), /backup has inconsistent Run authorization/)
     const premature = JSON.parse(intermediate)
     premature.payload.tasks[0].task.status = 'done'
     await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(premature) }), /milestone acceptance/)
@@ -2987,9 +3099,12 @@ try {
     assert.deepEqual(await server.rpc('detail', ids), { ...before, runs: before.runs.map(run => ({ ...run, sessionNotIncluded: true })) })
     const stages = []
     for (const { runId } of before.runs) {
-      const input = await server.rpc('runInput', { ...ids, runId })
-      stages.push(input.milestone)
+      const spec = await server.rpc('runTaskSpec', { ...ids, runId })
+      assert.equal(spec.planRevision, 1)
+      stages.push(spec.input.milestone)
     }
+    const handoff = JSON.parse(await server.rpc('exportHandoff', { projectId: ids.projectId }))
+    assert.deepEqual(handoff.runs.map(run => run.planRevision), [1, 1, 1])
     assert.deepEqual(stages, [1, 1, 2])
     await server.rpc('reopenTask', { request: { ...ids, commandId: randomUUID(), expectedVersion: before.task.version } })
     assert.equal((await server.rpc('detail', ids)).nextMilestone, 1)
@@ -3003,7 +3118,7 @@ try {
     await server.rpc('editTask', { request: { ...ids, expectedVersion: pending.task.version, commandId: randomUUID(),
       requirements: { title, priority, acceptance, labels, workflow, description: description + ' and cover the revised plan' } } })
     assert.equal((await server.rpc('detail', ids)).nextMilestone, 1)
-    console.log(JSON.stringify({ stages, decisions: before.reviews.map(review => review.verdict), restored: true }))
+    console.log(JSON.stringify({ stages, decisions: before.reviews.map(review => review.verdict), restored: true, planRevision: 1 }))
   } else if (projectMemoryProbe) {
     console.log(JSON.stringify(await verifyProjectMemory()))
   } else if (runContextProbe) {
@@ -3105,6 +3220,8 @@ try {
     console.log(JSON.stringify(await verifyInteractions(server.rpc, projectId, inspected)))
   } else if (disconnectProbe) {
     console.log(JSON.stringify(await verifyDisconnect(server.rpc, projectId, inspected)))
+  } else if (taskBudgetProbe) {
+    console.log(JSON.stringify(await verifyTaskBudget(projectId, inspected)))
   } else if (taskToolsProbe) {
     console.log(JSON.stringify(await verifyTaskTools(server.rpc, projectId, inspected)))
   } else if (backupProbe) {

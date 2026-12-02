@@ -3,7 +3,8 @@ import { SessionSeq, type SessionId } from '@deepseek-ai/dsh-session'
 import { z } from 'zod'
 import { projectScript, riskLevel, workflow } from './member-board.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { CommandId, DeliveryId, ModelReviewAttempt, ProjectId, TaskId, TaskInteractionId,
+import type { CommandId, DeliveryArtifactReference, DeliveryCodeSnapshot, DeliveryFile, DeliveryId, DeliveryReference, ModelReviewAttempt,
+  ProjectId, TaskId, TaskInteractionId,
   TaskRunAuthorization, TaskRunSummary, TaskRunId, ValidationResult } from './types.ts'
 
 export type { TaskRunId, DeliveryId } from './types.ts'
@@ -16,6 +17,17 @@ const commandId = z.uuid().transform(brandString<CommandId>)
 const deliveryId = z.uuid().transform(brandString<DeliveryId>)
 const positive = z.number().int().positive()
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
+const sealedDelivery = z.strictObject({ projectId, taskId, deliveryId, version: positive, snapshot: digest })
+/** Select one file or deterministic check from an exact sealed Delivery. */
+export const deliveryArtifactReference = z.discriminatedUnion('kind', [
+  sealedDelivery.extend({ kind: z.literal('file'), path: z.string().min(1) }),
+  sealedDelivery.extend({ kind: z.literal('validation'), check: z.enum(['git-diff-check', 'npm-test', 'npm-build', 'project-script']) }),
+])
+
+/** Distinct references explicitly selected as SDK input. */
+export const selectedArtifacts = z.array(deliveryArtifactReference).min(1)
+  .refine(items => new Set(items.map(item => JSON.stringify(item))).size === items.length, 'duplicate delivery artifact')
+
 const identity = z.strictObject({
   provider: text, sessionId: text.transform(brandString<SessionId>), home: text, workspace: text, compatibility: text,
 })
@@ -66,6 +78,7 @@ export const admission = z.strictObject({
   runId, projectId, taskId, commandId, expectedVersion: positive, previousRun: runId.nullable(),
   mode: z.enum(['fresh', 'resume']), session: identity, workspace, configurationRef: text, model: text.optional(),
   materials: z.array(selectedMaterial),
+  artifacts: selectedArtifacts.optional(),
   projectMemory: projectMemoryRecord.optional(),
   confirmedInput: z.strictObject({ digest, maxBytes: positive }).optional(),
   previousHistory: previousHistoryRecord.optional(),
@@ -82,6 +95,7 @@ export const admission = z.strictObject({
     'project memory requires a nonempty snapshot and Run authorization')
   .refine(record => !record.confirmedInput || (record.authorization?.executor === 'dsh-sdk' && record.model !== undefined),
     'input confirmation requires an SDK model route')
+  .refine(record => !record.artifacts || !!record.confirmedInput, 'delivery artifacts require a confirmed SDK input')
   .refine(record => !record.previousHistory || (record.mode === 'fresh' && !!record.confirmedInput
     && record.previousRun === record.previousHistory.runId), 'previous history requires a confirmed fresh SDK Run')
   .refine(record => !record.authorization?.retainCodelyHistory || record.authorization.executor === 'codely', 'history retention requires Codely')
@@ -238,7 +252,7 @@ export const nativeActivityReport = z.union([
 
 /** Provider-neutral SDK error codes included in Taskboard history. */
 export const sdkErrorCode = z.enum(['AUTH', 'QUOTA', 'RATE_LIMIT', 'INVALID_REQUEST', 'CONTEXT_WINDOW_EXCEEDED',
-  'NO_ADAPTER', 'SERVER', 'TRANSPORT', 'TIMEOUT', 'UNKNOWN'])
+  'NO_ADAPTER', 'SERVER', 'TRANSPORT', 'TIMEOUT', 'UNKNOWN', 'LOCAL_REQUEST_BUDGET_EXHAUSTED'])
 /** Provider HTTP status retained with a failed SDK turn. */
 export const httpStatus = z.number().int().min(100).max(599)
 const sdkFailure = z.union([
@@ -339,6 +353,41 @@ export const deliveryRecord = deliveryContent.extend({
 }).refine(delivery => !delivery.code || delivery.snapshot === delivery.code.fingerprint, 'delivery fingerprint differs from snapshot')
 /** Structured handoff accepted by the task service after runtime termination. */
 export type TaskDelivery = z.output<typeof deliveryRecord>
+
+/**
+ * Identify a sealed delivery independently of its source database.
+ * @param delivery - sealed delivery owning the items.
+ * @returns the identity used with any file path or project check from the delivery.
+ */
+export function deliveryReference(delivery: TaskDelivery): DeliveryReference {
+  const { id, projectId, taskId, version, snapshot } = delivery
+  return { projectId, taskId, deliveryId: id, version, snapshot }
+}
+
+/**
+ * Resolve a reference against sealed metadata in the requesting project.
+ * @param projectId - project that requested the artifact.
+ * @param reference - expected delivery, version and inventory entry.
+ * @param delivery - committed record retrieved by delivery ID.
+ * @returns original file inventory entry or validation result.
+ */
+export function resolveDeliveryArtifact(projectId: ProjectId, reference: DeliveryArtifactReference, delivery: TaskDelivery | undefined):
+{ kind: 'file'; file: DeliveryFile; code: DeliveryCodeSnapshot } | { kind: 'validation'; result: ValidationResult } {
+  if (reference.projectId !== projectId || delivery?.projectId !== projectId || delivery.taskId !== reference.taskId
+    || delivery.id !== reference.deliveryId) throw new Error('unknown delivery target in this project')
+  if (reference.version !== delivery.version || reference.snapshot !== delivery.snapshot) {
+    throw new Error('delivery reference differs from the sealed version')
+  }
+  if (reference.kind === 'validation') {
+    const result = validationResults(delivery).find(item => item.check === reference.check)
+    if (!result) throw new Error('unknown delivery check')
+    return { kind: 'validation', result }
+  }
+  const code = delivery.code
+  const file = code?.files.find(item => item.path === reference.path)
+  if (!code || !file) throw new Error('path is outside the delivery snapshot')
+  return { kind: 'file', file, code }
+}
 
 /** Immutable human decision bound to one delivery version and its code fingerprint. */
 export const reviewRecord = z.strictObject({

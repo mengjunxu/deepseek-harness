@@ -34,6 +34,12 @@ Open **Project memory** to save background shared by tasks in the selected proje
 
 Expand **New SDK input** in **Start run** to inspect task requirements, feedback and selected context. The byte count is for the new message and is saved with the Run. If it exceeds the selected model route’s budget, choose less context or shorten the task. The same dialog shows the predecessor checkpoint. **Continue previous session** also reloads that Session’s history through the SDK.
 
+If the preceding Run sealed a delivery, expand **Delivery references** in the SDK start dialog. Select the files and checks to cite, then confirm the selection under **New SDK input**. **Saved input** shows the chosen references and their delivery version.
+
+**Saved input** shows **Plan revision** for a Run with an explicit workflow. Use that revision to locate the workflow originally selected for the Run in the task’s requirements history.
+
+After restarting the Host, open a Run’s **Saved input** and select **Check Session receipt**. A matching entry shows its receipt ID and turn ending when available. Use the Run’s separate status to see whether it still holds its workspace.
+
 For a fresh SDK Session, select **Include text from the previous run** to cite a verified earlier position as text. Expand **Previous run history** inside the preview to inspect the retained messages and omissions. The selection starts unchecked on each Run. If the source files are missing, restore them or clear the selection. A queued Run retains its approved excerpt in **Saved input** and in business backups.
 
 **Download task specification** saves the selected Run’s requirements, file contents, execution folder, baseline commit and recorded authorization as JSON.

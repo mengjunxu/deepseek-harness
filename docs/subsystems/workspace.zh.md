@@ -270,6 +270,15 @@ planWorkspace(projectId: ProjectId, runId: TaskRunId, confirmation: WorkspaceIns
 @Remote runTaskSpec(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): RunTaskSpec
 
 /**
+ * Inspect original SDK receipt evidence independently of the directory lease.
+ * @param projectId - project owning the Run.
+ * @param taskId - task owning the Run.
+ * @param runId - queue entry or Run selected by the operator.
+ * @returns a matching durable receipt and its turn ending, or the available evidence status.
+ */
+@Remote async inspectRunInputEvidence(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): Promise<RunInputEvidence>
+
+/**
  * Inspect the prior Run before the operator selects its directory again.
  * @param projectId - owning project.
  * @param taskId - task whose execution is being continued.
@@ -341,14 +350,14 @@ async prepareWorkspace(owner: RuntimeBinding, plan?: TaskWorkspacePlan): Promise
 
 /**
  * Prepare the exact new SDK message without queuing or opening a Session.
- * @param request - task version, route, predecessor and explicitly selected text.
+ * @param request - task version, route, predecessor, selected text and artifact references.
  * @returns the input, recovery point, budget and confirmation digest when the message fits.
  */
 @Remote async previewRunInput(request: TaskRunPreviewRequest): Promise<TaskRunInputPreview>
 
 /**
  * Queue a confirmed task snapshot and a Host-selected SDK route, with an explicit Session continuation option.
- * @param request - operator command, directory selection and explicit materials.
+ * @param request - operator command, directory selection, materials and confirmed artifact references.
  * @returns the original queue receipt and Run ID on equivalent replays.
  */
 @Remote async startRun(request: TaskStartCommand): Promise<TaskStartReceipt>
@@ -439,6 +448,13 @@ async prepareWorkspace(owner: RuntimeBinding, plan?: TaskWorkspacePlan): Promise
  * @returns a read-only comparison, new file content or a display status.
  */
 @Remote deliveryDiff(projectId: ProjectId, taskId: TaskId, deliveryId: DeliveryId, path: string): Promise<DeliveryFileDiff>
+
+/**
+ * Resolve an exact Delivery artifact reference in its original project and task.
+ * @param reference - Delivery identity and one file path or check from its inventory.
+ * @returns saved validation evidence, or a bounded file comparison when the workspace still matches.
+ */
+@Remote async readDeliveryArtifact(reference: DeliveryArtifactReference): Promise<DeliveryArtifact>
 
 /**
  * Record an operator’s acceptance or return for an exact Delivery and task version.

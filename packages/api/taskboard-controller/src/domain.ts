@@ -3,7 +3,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
 import { projectId, taskId, projectScript, requirements, relations, taskView, memberRole, activityActor } from './member-board.ts'
-import { deliveryRecord, projectMemoryRecord, projectMemoryText, queueRecord, reviewRecord, runRecord, selectedMaterial, slotRecord,
+import { deliveryRecord, projectMemoryRecord, projectMemoryText, queueRecord, reviewRecord, runRecord,
+  selectedArtifacts, selectedMaterial, slotRecord,
   workspaceInspection, type DeliveryId, type TaskRunId } from './execution-domain.ts'
 import type { CommandId, MemberId, ProjectId, TaskId } from './types.ts'
 
@@ -68,11 +69,12 @@ export const startCommand = command.extend({
   previousRun: id.transform(brandString<TaskRunId>).nullable(),
   confirmation: workspaceInspection.nullable(),
   materials: z.array(selectedMaterial),
+  artifacts: selectedArtifacts.optional(),
 })
 /** Read-only SDK preview uses the same normalization as the start command. */
 export const runPreviewRequest = startCommand.pick({
   projectId: true, taskId: true, expectedVersion: true, confirmedRoute: true, confirmedProjectMemoryRevision: true,
-  mode: true, previousRun: true, materials: true, includePreviousHistory: true,
+  mode: true, previousRun: true, materials: true, includePreviousHistory: true, artifacts: true,
 }).required({ confirmedRoute: true })
 /** Full replacement of editable requirements. */
 export const requirementsCommand = command.extend({ requirements })

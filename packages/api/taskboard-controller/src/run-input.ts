@@ -18,7 +18,8 @@ export function runRequirements(record: TaskRecord, lastReview: TaskReview | und
   const { task, activity } = record
   const { title, description, constraints, riskLevel, workflow } = task
   const milestone = workflow?.template === 'task.milestone.v1' ? nextMilestone(activity, task.revision) : undefined
-  return { title, description, ...(constraints && { constraints }), ...(riskLevel && { riskLevel }), ...(workflow && { workflow }),
+  return { title, description: description.trim(), ...(constraints && { constraints }), ...(riskLevel && { riskLevel }),
+    ...(workflow && { workflow }),
     ...(milestone && { milestone }), acceptance: runCriteria(task, milestone),
     reviewFeedback: lastReview?.verdict === 'return' ? lastReview.feedback : null }
 }
@@ -43,13 +44,13 @@ export function precedingCheckpoint(previous: SavedTaskRun, delivery: TaskDelive
  */
 export function savedTaskInput(run: {
   input: SavedTaskRun['input']
-  admission: Pick<SavedTaskRun['admission'], 'materials' | 'projectMemory' | 'previousHistory'>
+  admission: Pick<SavedTaskRun['admission'], 'materials' | 'projectMemory' | 'previousHistory' | 'artifacts'>
 }): TaskRunInputSnapshot {
   const { title, description, constraints, riskLevel, workflow, milestone, acceptance, reviewFeedback } = run.input
-  const { materials, projectMemory, previousHistory } = run.admission
+  const { materials, projectMemory, previousHistory, artifacts } = run.admission
   return { title, description, ...(constraints && { constraints }), ...(riskLevel && { riskLevel }),
     ...(workflow && { workflow }), ...(milestone && { milestone }), acceptance, reviewFeedback,
-    ...(projectMemory && { projectMemory }), materials, ...(previousHistory && { previousHistory }) }
+    ...(projectMemory && { projectMemory }), materials, ...(artifacts && { artifacts }), ...(previousHistory && { previousHistory }) }
 }
 
 /**

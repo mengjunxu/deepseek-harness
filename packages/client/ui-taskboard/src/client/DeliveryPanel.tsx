@@ -3,7 +3,7 @@ import { projectScriptLabel } from './project-script.ts'
 import { useEffect, useState } from 'react'
 import { Button, Input, Modal, PathLabel, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
-  CommandId, DeliveryFileDiff, DeliveryId, DeliverySummary, ReviewSummary, ModelReviewRoute, TaskDeliveryDetail,
+  CommandId, DeliveryArtifactReference, DeliveryFileDiff, DeliveryId, DeliverySummary, ReviewSummary, ModelReviewRoute, TaskDeliveryDetail,
   TaskReviewCommand, TaskView,
 } from '@deepseek-ai/dsh-api-taskboard-controller/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -18,7 +18,7 @@ export interface DeliveryActions {
   requestCoverageReview: (task: TaskView, delivery: DeliverySummary, route: ModelReviewRoute) => Promise<boolean>
   downloadReviewPackage: (task: TaskView, id: DeliveryId) => Promise<boolean>
   getDelivery: (task: TaskView, id: DeliveryId) => Promise<TaskDeliveryDetail>
-  getDiff: (task: TaskView, id: DeliveryId, path: string) => Promise<DeliveryFileDiff>
+  getDiff: (reference: Extract<DeliveryArtifactReference, { kind: 'file' }>) => Promise<DeliveryFileDiff>
   reviewDelivery: (task: TaskView, delivery: DeliverySummary, decision: Decision) => Promise<boolean>
 }
 
@@ -80,8 +80,9 @@ export function DeliveryPanel({ task, selected, current, reviews, actions, t, cl
   const canReview = !!delivery && current && reviews.length === 0 && task.status === 'in_review'
   const stale = delivery?.revision !== task.revision
   const compare = (path: string) => {
+    if (!delivery) return
     setDiff({ path, result: null })
-    void getDiff(task, selected.id, path).then((result) => {
+    void getDiff({ ...delivery.reference, kind: 'file', path }).then((result) => {
       setDiff(current => current?.path === path ? { path, result } : current)
     }, () => {
       setDiff(current => current?.path === path ? undefined : current)

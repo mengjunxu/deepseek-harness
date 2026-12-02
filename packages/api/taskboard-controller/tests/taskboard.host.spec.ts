@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import TaskboardController from '../src/index.ts'
-import { runCriteria } from '../src/milestones.ts'
+import { planRevisionAt, runCriteria } from '../src/milestones.ts'
 import { recoverSessionPosition, taskInput, turnOutcome } from '../src/session-recovery.ts'
 import { projectScript, workflow } from '../src/member-board.ts'
 import { codelyCheckpoint, nativeActivity, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
@@ -38,7 +38,7 @@ it('keeps classified SDK turn failures and omits provider text and unsupported H
   expect(turnOutcome({ kind: 'forked' })).toBeUndefined()
 })
 
-async function fixture(stopTimeoutMs = 10_000, maxParallelRuns = 1, projectScript?: ProjectScript) {
+async function fixture(stopTimeoutMs = 10_000, maxParallelRuns = 1, projectScript?: ProjectScript, maxRepairRunsPerTask?: number) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-taskboard-')))
   const contexts = new Set<Context>()
   onTestFinished(async () => {
@@ -53,7 +53,10 @@ async function fixture(stopTimeoutMs = 10_000, maxParallelRuns = 1, projectScrip
     await ctx.plugin(StorageDomain, { backend: 'sqlite' })
     await ctx.plugin(SessionStore)
     await ctx.plugin(LocalSubprocessRuntime)
-    await ctx.plugin(TaskboardController, { worktreeRoot: join(root, 'worktrees'), stopTimeoutMs, maxParallelRuns })
+    await ctx.plugin(TaskboardController, {
+      worktreeRoot: join(root, 'worktrees'), stopTimeoutMs, maxParallelRuns,
+      ...(maxRepairRunsPerTask !== undefined && { maxRepairRunsPerTask }),
+    })
     return { service: ctx.taskboardController, close: async () => { await ctx.fiber.dispose(); contexts.delete(ctx) } }
   }
   const { service, close } = await open()
@@ -92,6 +95,47 @@ async function admissionFor(f: Awaited<ReturnType<typeof fixture>>, sessionId: s
     workspace: { directory: f.root, branch: null, baseline: null },
     session: { sessionId, workspace: f.root, home: f.root, provider: 'deepseek-official', compatibility: 'g0' } }
 }
+
+it('counts only claimed repair Runs against the task limit after restart', async () => {
+  const f = await fixture(10_000, 1, undefined, 1)
+  const initial = await admissionFor(f, 'initial-delivery')
+  const { projectId, taskId, runId } = initial
+  const first = await f.service.executions.admit(initial)
+  const firstOwner = { ...initial, generation: first.generation }
+  await f.service.executions.started(firstOwner, 'initial-receipt')
+  const id = brandString<import('../src/types.ts').DeliveryId>(randomUUID())
+  const snapshot = 'a'.repeat(64)
+  await f.service.executions.exited(firstOwner, { runtimeId: firstOwner.runtimeId, source: 'test supervisor' }, 'finished', 'SDK exited', {
+    id, projectId, taskId, runId, revision: 1, version: 1, snapshot, summary: 'Ready for review',
+    changes: [], knownIssues: [], unfinished: [], verification: fields.acceptance.map(criterion =>
+      ({ criterion, status: 'passed', evidence: 'Initial check' })),
+  })
+  const reviewed = f.service.detail(projectId, taskId)!
+  const returned = await f.service.executions.review(reviewed.task.version, {
+    commandId: commandId(), projectId, taskId, deliveryId: id, revision: 1, deliveryVersion: 1, snapshot,
+    verdict: 'return', feedback: 'Repair requested', waivers: [],
+  }, snapshot)
+  const repair = (sessionId: string, expectedVersion: number, previousRun: TaskRunId) => ({
+    ...initial, runId: brandString<TaskRunId>(randomUUID()), runtimeId: randomUUID(), commandId: commandId(),
+    expectedVersion, previousRun, session: { ...initial.session, sessionId },
+  })
+  const canceled = repair('canceled-before-claim', returned.version, runId)
+  const workspace = await f.service.inspectProject(projectId)
+  const queued = await f.service.executions.enqueue(canceled, await f.service.planWorkspace(projectId, canceled.runId, workspace))
+  const cancel = await f.service.cancelQueuedRun({ projectId, taskId, runId: canceled.runId, commandId: commandId(),
+    expectedVersion: queued.version })
+  const claimed = repair('first-repair', cancel.version, runId)
+  const run = await f.service.executions.admit(claimed)
+  expect(await f.service.executions.admit(claimed)).toEqual(run)
+  await f.service.executions.exited({ ...claimed, generation: run.generation }, { runtimeId: claimed.runtimeId, source: 'test supervisor' },
+    'failed', 'Repair failed during preparation')
+  await f.close()
+  const { service } = await f.open()
+  const blocked = service.detail(projectId, taskId)!
+  const plan = await service.planTask({ projectId, taskId, commandId: commandId(), expectedVersion: blocked.task.version })
+  await expect(service.executions.admit(repair('over-budget', plan.version, claimed.runId))).rejects.toThrow('task repair Run limit reached')
+  expect(service.detail(projectId, taskId)?.runs).toHaveLength(3)
+})
 
 it.each(['claimed', 'canceled', 'pending'] as const)('recovers the receipt without attributing another turn when the input is %s', async (state) => {
   const f = await fixture()
@@ -565,6 +609,19 @@ it('preserves an ordered milestone plan after restart and requires a stage goal'
   expect(detail?.revisions[0]?.workflow).toEqual(plan)
 })
 
+it('identifies the workflow revision across task edits and removal', () => {
+  const workflow = { template: 'task.milestone.v1' as const, steps: ['Prepare', 'Ship'] }
+  const revisions = [
+    { ...fields, revision: 1 },
+    { ...fields, revision: 2, workflow },
+    { ...fields, revision: 3, workflow: structuredClone(workflow), description: 'Describe the same plan' },
+    { ...fields, revision: 4, workflow: { ...workflow, steps: ['Check', 'Publish'] } },
+    { ...fields, revision: 5, workflow: null },
+    { ...fields, revision: 6, workflow },
+  ]
+  expect(revisions.map(revision => planRevisionAt(revisions, revision.revision))).toEqual([undefined, 2, 2, 4, undefined, 6])
+})
+
 it('keeps an immutable input revision, rejects stale acceptance, and requires a new Session for a different directory', async () => {
   const { service, create, root, close, open } = await fixture()
   const { projectId, taskId } = create
@@ -844,12 +901,13 @@ it('rechecks original changes and prepares a pinned isolated checkout only under
 it('reviews sealed Git changes as bounded per-file diffs and detects staged, untracked, and HEAD changes', async () => {
   const f = await fixture()
   const ctx = new Context()
-  onTestFinished(async () => { await ctx.fiber.dispose() })
+  const lifetime = new AbortController()
+  onTestFinished(async () => { lifetime.abort(); await ctx.fiber.dispose() })
   await ctx.plugin(LocalSubprocessRuntime)
   const workspace = new TaskWorkspaces(ctx.subprocess, { worktreeRoot: join(f.root, 'worktrees'), gitTimeoutMs: 5000, gitOutputMaxBytes: 1024 })
   const repo = join(f.root, 'repo')
   const cwd = join(repo, 'nested')
-  const signal = AbortSignal.timeout(15_000)
+  const { signal } = lifetime
   await mkdir(cwd, { recursive: true })
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
   git('init', '-q', '-b', 'main')

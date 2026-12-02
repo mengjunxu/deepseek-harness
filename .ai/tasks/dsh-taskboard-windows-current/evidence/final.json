@@ -1,0 +1,21 @@
+{
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v26.10.0",
+  "pnpm": "11.7.0",
+  "observedAt": "2026-12-03T00:34:35+08:00",
+  "buildSha256": {
+    "packages/api/taskboard-controller/lib/index.js": "1c8bb6d374cc15bd0323d8b7690573c29c0ccb8090b9d4dc5144d3ce22e795c3",
+    "packages/client/ui-taskboard/lib/client.js": "b6b89470621b880ee72f6fb1440ee0636c2e4781f8d5a041ce1b1acdac0a6f39",
+    "apps/cli/lib/bin.js": "87dd715bb2f03ba14de9d4db67877d5ff37b6c036510abd8826006eaa65b0aff"
+  },
+  "checks": {
+    "windowsHostAndSessionPassed": 160,
+    "windowsWebPassed": 20,
+    "windowsWebPlatformSkipped": 23,
+    "windowsStopAndPermissionProbesPassed": 4,
+    "docSyncPassed": 42,
+    "sdkSnapshotsPassedInWsl": 4,
+    "snapshotCorpusPassed": 3
+  }
+}

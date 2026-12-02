@@ -120,11 +120,48 @@ review:
 
 调用 `runTaskSpec(projectId, taskId, runId)` 可读取受理时的版本化任务说明，包含工作区基线、路线、操作者授权、前序检查点和原始 SDK 输入。历史记录缺少的路线、授权或检查点返回 `null`。
 
+Run 选定了显式工作流时，其规格和项目交接包含 `planRevision`。它定位引入本次 Run 使用的工作流模板和步骤的需求版本。之后修改标题或说明可以更新需求版本，同时沿用同一计划版本。
+
+通过 `inspectRunInputEvidence` 在原本机 SDK Session 中查找本次输入的回执及其轮次结果。结果区分尚未尝试输入、暂未确认回执、无法检查和找到匹配回执。核对只读取 Session，保留已记录的 Run 状态、目录租约与队列。
+
 用 `executionRoute(projectId)` 读取项目记忆。操作者通过 `setProjectMemory(projectId, expectedRevision, text)` 更新，首次使用修订号 0，清空时提交空文本。每次变更推进修订号，文本上限为 4096 个 UTF-8 字节。启动 Run 时传入 `confirmedProjectMemoryRevision` 可选入当前非空记忆。入队时 Host 拒绝已变更的修订，并将确认的文本随 Run 保存。它会进入 SDK 用户消息和业务备份。
 
 `previewRunInput(request)` 返回本次新增的 SDK 消息、前序检查点及序列化后的 UTF-8 字节数。`execution.contextInputMaxBytes` 设置预览所允许的上限，默认 65,536 字节。Web Host 有目标 SDK 模型的上下文窗口元数据时，按窗口的四分之一、每 token 四字节估算，与配置上限取较小值。预算估算新增消息的用量。系统提示、工具及续接的 Session 历史由 SDK 管理。
 
 未超限的预览提供摘要，供启动时填入 `startRun.confirmedInput`。Host 在受理事务中按实际消息、任务版本、运行模式、模型路由及前序检查点复核摘要和大小。超限预览返回字节数和上限，省略消息正文。既有调用方可省略摘要。确认过预览的 Run 在 `runTaskSpec` 中保留受理时的字节数和上限。业务备份按已存输入验证确认记录。
+
+在启动窗口中可选入上次 Run 交付的文件和确定性检查。操作者可通过 RPC 将同项目任意封存交付的 `artifacts` 引用传入 `previewRunInput` 和 `startRun`。SDK 在新用户消息中收到已确认的引用元数据。引用的 JSON 字节数计入现有输入预算。备份恢复后，Run 规格和项目交接仍保留选入的引用。
+
+### 限制单个任务的执行次数
+
+可配置控制器的 `maxRepairRunsPerTask`，限制人工退回交付后取得租约的 Run 次数。限制跨需求版本累计。修复 Run 在取得租约前取消时，该次数仍可使用。配置零会禁止修复 Run。
+
+如需限制 SDK 模型调用，将以下文件添加到 Web Host 的 `execution.patches`。填写部署所用的准确 Provider、模型与用量来源，将 SQLite 文件放在任务工作区之外的 Host 私有目录。控制器为同一 Task 的多个 SDK Session 提供同一个请求预算标识。策略对配置的路由记录请求尝试，SQLite 回执跨 Host 重启保留。迁移部署时保留该预算数据库。工作台业务备份包含修复历史。
+
+```yaml
+- id: storage-domain
+  config:
+    backend: json
+    routes:
+      request_budget: sqlite
+- insert:
+    - id: storage-sqlite
+      name: '@deepseek-ai/dsh-storage-sqlite'
+      config:
+        path: /absolute/private/taskboard-requests.db
+    - id: request-budget-policy
+      name: '@deepseek-ai/dsh-request-budget-policy'
+      config:
+        budgets:
+          - id: !!js process.env.DSH_TASKBOARD_REQUEST_BUDGET_ID
+            usageSource: unknown
+            maxRequests: 10
+            routes:
+              - provider: deepseek-official
+                models: [deepseek-v4-pro]
+```
+
+SDK 补丁约束配置的 SDK 路由。原生执行器的请求和 Host 单独发起的覆盖度审查各自有独立控制。该预算统计本地请求次数。
 
 为新 SDK Session 设置 `includePreviousHistory` 可选入同一任务的上次 SDK Run。Host 根据输入回执和保存的事件位置核对并折叠旧日志前缀。在任务正文、项目记忆及文件剩余的预算内保留用户、助手文本和压缩摘要。源日志缺失、位置错配或预算放不下任何历史文本时拒绝受理。SDK 在新增用户消息的 `previousHistory` 中收到供参考的不受信任文本。固定输入及业务备份保留来源 Run、Session、事件位置、逻辑格式、表层替换代次、裁剪统计和保留的消息。新 Session 可按不同模型路由重新准备引用。
 
@@ -151,6 +188,8 @@ review:
 操作者也可登记具名脚本，例如 `projectScript: { manager: "pnpm", name: "verify:unit" }`。npm 和 pnpm 脚本名以英文字母或数字开头，可含英文字母、数字、冒号、点、下划线和连字符。开始执行时确认同一包管理器及脚本名。交付保存所选命令，外发覆盖摘要以 `project-script` 标识自定义检查。 SDK 运行检查时关闭 pnpm 的自动依赖安装。
 
 项目注册时启用 `checkTrackedDiff: true` 后，Host 在封存交付时对相对于确认基线的已跟踪变更运行 `git diff --check`，并把结果写入快照。检查失败或未能执行（包括非 Git 目录）时，操作者需在验收反馈中填写接受理由。未跟踪文件仍列在交付清单中。本地 SDK 流程封存的交付在操作者请求审查前，通过 `deliveryDetail.modelReviewStatus` 中记录 `not-requested`；较早交付缺少此字段时返回 `null`。交付详情和项目交接文件通过 `validationResults` 将检查名称、状态与封存的指纹关联。Host 保存观察时间和实际取得的退出码，无法执行时说明是否缺少 Git 基线或有效退出状态。早期交付沿用原有状态。
+
+交付详情与项目交接提供包含项目、任务、交付 ID、版本和快照指纹的 `reference`。操作者可将它传给 `readDeliveryArtifact`，使用 `kind: 'file'` 和清单中的路径读取文件对比，或用 `kind: 'validation'` 和已记录的检查名读取结果。文件对比要求原工作区仍与快照匹配。工作区变化后，验证结果仍保留封存时的观察记录。
 
 调用 `reviewDelivery` 时提供当前任务版本、准确的交付 ID、交付版本、需求版本及快照。接受交付要求代码与需求匹配，且每项失败或未执行的验证均有人工豁免理由。退回会将反馈带入下一 Run，并保留原交付和验收记录。重放已提交的等价请求时返回原回执。
 

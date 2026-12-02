@@ -3149,6 +3149,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the versioned TaskSpec with the original SDK input and available authorization.',
       },
       {
+        signature: '@Remote async inspectRunInputEvidence(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): Promise<RunInputEvidence>',
+        description: 'Inspect original SDK receipt evidence independently of the directory lease.',
+        parameters: [{ name: 'projectId', description: 'project owning the Run.' }, { name: 'taskId', description: 'task owning the Run.' }, { name: 'runId', description: 'queue entry or Run selected by the operator.' }],
+        returns: 'a matching durable receipt and its turn ending, or the available evidence status.',
+      },
+      {
         signature: '@Remote inspectPriorWorkspace(projectId: ProjectId, taskId: TaskId, priorRun: TaskRunId): Promise<WorkspaceInspection>',
         description: 'Inspect the prior Run before the operator selects its directory again.',
         parameters: [{ name: 'projectId', description: 'owning project.' }, { name: 'taskId', description: 'task whose execution is being continued.' }, { name: 'priorRun', description: 'latest inactive Run.' }],
@@ -3205,13 +3211,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote async previewRunInput(request: TaskRunPreviewRequest): Promise<TaskRunInputPreview>',
         description: 'Prepare the exact new SDK message without queuing or opening a Session.',
-        parameters: [{ name: 'request', description: 'task version, route, predecessor and explicitly selected text.' }],
+        parameters: [{ name: 'request', description: 'task version, route, predecessor, selected text and artifact references.' }],
         returns: 'the input, recovery point, budget and confirmation digest when the message fits.',
       },
       {
         signature: '@Remote async startRun(request: TaskStartCommand): Promise<TaskStartReceipt>',
         description: 'Queue a confirmed task snapshot and a Host-selected SDK route, with an explicit Session continuation option.',
-        parameters: [{ name: 'request', description: 'operator command, directory selection and explicit materials.' }],
+        parameters: [{ name: 'request', description: 'operator command, directory selection, materials and confirmed artifact references.' }],
         returns: 'the original queue receipt and Run ID on equivalent replays.',
       },
       {
@@ -3279,6 +3285,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read one file from the workspace while its fingerprint still matches the Delivery.',
         parameters: [{ name: 'projectId', description: 'project that owns the task.' }, { name: 'taskId', description: 'task that owns the Delivery.' }, { name: 'deliveryId', description: 'immutable Delivery identity.' }, { name: 'path', description: 'exact workspace-relative path from its file inventory.' }],
         returns: 'a read-only comparison, new file content or a display status.',
+      },
+      {
+        signature: '@Remote async readDeliveryArtifact(reference: DeliveryArtifactReference): Promise<DeliveryArtifact>',
+        description: 'Resolve an exact Delivery artifact reference in its original project and task.',
+        parameters: [{ name: 'reference', description: 'Delivery identity and one file path or check from its inventory.' }],
+        returns: 'saved validation evidence, or a bounded file comparison when the workspace still matches.',
       },
       {
         signature: '@Remote reviewDelivery(request: TaskReviewCommand): Promise<TaskReceipt>',
@@ -5408,6 +5420,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DeepSeekLlmApiJson = null | boolean | number | string | DeepSeekLlmApiJson[] | {\n    [key: string]: DeepSeekLlmApiJson;\n};',
   },
   {
+    name: 'DeliveryArtifact',
+    declaration: 'export type DeliveryArtifact = {\n    kind: \'file\';\n    file: DeliveryFile;\n    diff: DeliveryFileDiff;\n} | {\n    kind: \'validation\';\n    result: ValidationResult;\n};',
+  },
+  {
+    name: 'DeliveryArtifactReference',
+    declaration: 'export type DeliveryArtifactReference = DeliveryReference & ({\n    kind: \'file\';\n    path: string;\n} | {\n    kind: \'validation\';\n    check: ValidationResult[\'check\'];\n});',
+  },
+  {
     name: 'DeliveryCodeSnapshot',
     declaration: 'export interface DeliveryCodeSnapshot {\n    scope: \'git\' | \'declared-files\';\n    baseline: string | null;\n    head: string | null;\n    fingerprint: string;\n    files: DeliveryFile[];\n    gitDiffCheck?: \'passed\' | \'failed\' | \'not-run\' | undefined;\n    gitDiffObservation?: {\n        observedAt: string;\n        exitCode: number | null;\n    } | undefined;\n    projectScriptCheck?: ProjectScriptCheck | undefined;\n}',
   },
@@ -5422,6 +5442,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DeliveryId',
     declaration: 'export type DeliveryId = Branded<\'TaskboardDeliveryId\'>;',
+  },
+  {
+    name: 'DeliveryReference',
+    declaration: 'export interface DeliveryReference {\n    projectId: ProjectId;\n    taskId: TaskId;\n    deliveryId: DeliveryId;\n    version: number;\n    snapshot: string;\n}',
   },
   {
     name: 'DeliveryRetentionBounds',
@@ -6800,6 +6824,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RpcId = Branded<\'rpc-id\'>;',
   },
   {
+    name: 'RunInputEvidence',
+    declaration: 'export type RunInputEvidence = {\n    status: \'not-attempted\' | \'unconfirmed\' | \'unavailable\';\n} | {\n    status: \'observed\';\n    receipt: string;\n    position: RunSessionEvent;\n    outcome: \'finished\' | \'failed\' | \'interrupted\' | null;\n};',
+  },
+  {
     name: 'RunnerFailureRule',
     declaration: 'export interface RunnerFailureRule {\n    allowedExitCodes?: readonly number[];\n    fatalSignatures: readonly string[];\n    informationalLines?: readonly string[];\n}',
   },
@@ -6817,7 +6845,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RunTaskSpec',
-    declaration: 'export interface RunTaskSpec {\n    projectScript?: ProjectScript | undefined;\n    format: \'dsh-task-spec\';\n    version: 1;\n    projectId: ProjectId;\n    taskId: TaskId;\n    runId: TaskRunId;\n    revision: number;\n    workspace: {\n        directory: string;\n        branch: string | null;\n        baseline: string | null;\n    };\n    route: TaskboardSdkRoute | null;\n    authorization: TaskRunAuthorization | null;\n    previousCheckpoint: TaskRunCheckpoint | null;\n    inputBudget?: {\n        inputBytes: number;\n        maxBytes: number;\n    };\n    input: TaskRunInputSnapshot;\n}',
+    declaration: 'export interface RunTaskSpec {\n    projectScript?: ProjectScript | undefined;\n    format: \'dsh-task-spec\';\n    version: 1;\n    projectId: ProjectId;\n    taskId: TaskId;\n    runId: TaskRunId;\n    revision: number;\n    workspace: {\n        directory: string;\n        branch: string | null;\n        baseline: string | null;\n    };\n    planRevision?: number;\n    route: TaskboardSdkRoute | null;\n    authorization: TaskRunAuthorization | null;\n    previousCheckpoint: TaskRunCheckpoint | null;\n    inputBudget?: {\n        inputBytes: number;\n        maxBytes: number;\n    };\n    input: TaskRunInputSnapshot;\n}',
   },
   {
     name: 'RuntimeBinding',
@@ -8025,7 +8053,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskDeliveryDetail',
-    declaration: 'export interface TaskDeliveryDetail extends DeliverySummary {\n    milestone?: {\n        position: number;\n        total: number;\n        goal: string;\n    };\n    validationResults: ValidationResult[];\n    modelReviewStatus: ModelReviewAttempt[\'state\'] | \'not-requested\' | null;\n    reviewRoute: ModelReviewRoute | null;\n    modelReviews: ModelReviewAttempt[];\n    changes: string[];\n    verification: DeliveryVerification[];\n    knownIssues: string[];\n    unfinished: string[];\n    code: DeliveryCodeSnapshot | null;\n}',
+    declaration: 'export interface TaskDeliveryDetail extends DeliverySummary {\n    reference: DeliveryReference;\n    milestone?: {\n        position: number;\n        total: number;\n        goal: string;\n    };\n    validationResults: ValidationResult[];\n    modelReviewStatus: ModelReviewAttempt[\'state\'] | \'not-requested\' | null;\n    reviewRoute: ModelReviewRoute | null;\n    modelReviews: ModelReviewAttempt[];\n    changes: string[];\n    verification: DeliveryVerification[];\n    knownIssues: string[];\n    unfinished: string[];\n    code: DeliveryCodeSnapshot | null;\n}',
   },
   {
     name: 'TaskDetail',
@@ -8033,7 +8061,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskExecutions',
-    declaration: 'export class TaskExecutions {\n    constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1);\n    active(owner: RuntimeBinding): Promise<TaskRun>;\n    activeRuns(): Promise<{\n        owner: RuntimeBinding;\n        run: TaskRun;\n    }[]>;\n    bindProcessScope(owner: RuntimeBinding, evidence: RunProcessScope): Promise<void>;\n    disconnectedHost(owner: RuntimeBinding): Promise<void>;\n    inspectForTool(owner: RuntimeBinding): Promise<{\n        title: string;\n        description: string;\n        constraints?: string;\n        riskLevel?: TaskRiskLevel;\n        workflow?: TaskWorkflow;\n        milestone?: number;\n        acceptance: string[];\n        revision: number;\n        version: number;\n    }>;\n    recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun[\'nativeActivity\']>, checkpoint?: TaskRun[\'nativeCheckpoint\'] | TaskRun[\'codelyCheckpoint\']): Promise<void>;\n    recordToolUpdate(owner: RuntimeBinding, request: {\n        id: CommandId;\n        expectedVersion: number;\n        action: \'commented\' | \'run-progress\' | \'run-blocked\';\n        text: string;\n    }): Promise<TaskReceipt>;\n    submitDelivery(owner: RuntimeBinding, id: CommandId, submission: DeliverySubmission): Promise<TaskReceipt>;\n    claimProjectScript(owner: RuntimeBinding, id: CommandId, sourceSnapshot: string): Promise<{\n        script: ProjectScript;\n        directory: string;\n    } | null>;\n    recordProjectScript(owner: RuntimeBinding, id: Comman /* …truncated — full shape in source */',
+    declaration: 'export class TaskExecutions {\n    constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1, private readonly maxRepairRunsPerTask?: number);\n    active(owner: RuntimeBinding): Promise<TaskRun>;\n    activeRuns(): Promise<{\n        owner: RuntimeBinding;\n        run: TaskRun;\n    }[]>;\n    bindProcessScope(owner: RuntimeBinding, evidence: RunProcessScope): Promise<void>;\n    disconnectedHost(owner: RuntimeBinding): Promise<void>;\n    inspectForTool(owner: RuntimeBinding): Promise<{\n        title: string;\n        description: string;\n        constraints?: string;\n        riskLevel?: TaskRiskLevel;\n        workflow?: TaskWorkflow;\n        milestone?: number;\n        acceptance: string[];\n        revision: number;\n        version: number;\n    }>;\n    recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun[\'nativeActivity\']>, checkpoint?: TaskRun[\'nativeCheckpoint\'] | TaskRun[\'codelyCheckpoint\']): Promise<void>;\n    recordToolUpdate(owner: RuntimeBinding, request: {\n        id: CommandId;\n        expectedVersion: number;\n        action: \'commented\' | \'run-progress\' | \'run-blocked\';\n        text: string;\n    }): Promise<TaskReceipt>;\n    submitDelivery(owner: RuntimeBinding, id: CommandId, submission: DeliverySubmission): Promise<TaskReceipt>;\n    claimProjectScript(owner: RuntimeBinding, id: CommandId, sourceSnapshot: string): Promise<{\n        script: ProjectScript;\n        directory: string;\n    } | null>;\n    recor /* …truncated — full shape in source */',
   },
   {
     name: 'TaskInputMaterial',
@@ -8121,19 +8149,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskRunInputSnapshot',
-    declaration: 'export interface TaskRunInputSnapshot {\n    title: string;\n    description: string;\n    constraints?: string;\n    riskLevel?: TaskRiskLevel;\n    workflow?: TaskWorkflow;\n    milestone?: number;\n    acceptance: string[];\n    reviewFeedback: string | null;\n    projectMemory?: TaskboardProjectMemory;\n    previousHistory?: TaskRunHistoryExcerpt;\n    materials: TaskInputMaterial[];\n}',
+    declaration: 'export interface TaskRunInputSnapshot {\n    title: string;\n    description: string;\n    constraints?: string;\n    riskLevel?: TaskRiskLevel;\n    workflow?: TaskWorkflow;\n    milestone?: number;\n    acceptance: string[];\n    reviewFeedback: string | null;\n    projectMemory?: TaskboardProjectMemory;\n    previousHistory?: TaskRunHistoryExcerpt;\n    materials: TaskInputMaterial[];\n    artifacts?: DeliveryArtifactReference[];\n}',
   },
   {
     name: 'TaskRunPreviewRequest',
-    declaration: 'export type TaskRunPreviewRequest = Pick<TaskStartCommand, \'projectId\' | \'taskId\' | \'expectedVersion\' | \'confirmedProjectMemoryRevision\' | \'includePreviousHistory\' | \'mode\' | \'previousRun\' | \'materials\'> & {\n    confirmedRoute: TaskboardSdkRoute;\n};',
+    declaration: 'export type TaskRunPreviewRequest = Pick<TaskStartCommand, \'projectId\' | \'taskId\' | \'expectedVersion\' | \'confirmedProjectMemoryRevision\' | \'includePreviousHistory\' | \'mode\' | \'previousRun\' | \'materials\' | \'artifacts\'> & {\n    confirmedRoute: TaskboardSdkRoute;\n};',
   },
   {
     name: 'TaskRunSummary',
-    declaration: 'export interface TaskRunSummary {\n    codelyCheckpoint?: {\n        sessionId: Branded<\'CodelySessionId\'>;\n        digest: Branded<\'CodelyHistoryDigest\'>;\n    };\n    nativeCheckpoint?: {\n        threadId: Branded<\'NativeThreadId\'>;\n        turnId: Branded<\'NativeTurnId\'>;\n    };\n    nativeActivity?: Partial<Record<NativeActivityKind, number>>;\n    authorization?: TaskRunAuthorization;\n    previousCheckpoint?: TaskRunCheckpoint;\n    route?: TaskboardSdkRoute;\n    runId: TaskRunId;\n    previousRun: TaskRunId | null;\n    state: \'queued\' | \'preparing\' | \'running\' | \'finished\' | \'failed\' | \'canceled\' | \'interrupted\';\n    control: \'normal\' | \'stop_requested\' | \'finalizing\';\n    connection: \'connected\' | \'suspect\' | \'disconnected\';\n    stopFailure: StopFailure | null;\n    launchFailure: string | null;\n    revision: number;\n    workspace: string;\n    branch: string | null;\n    sessionId: SessionId;\n    sessionNotIncluded?: true;\n    lastEvent: RunSessionEvent | null;\n    interactions: TaskInteractionSummary[];\n    priorSessionId: SessionId | null;\n    mode: \'fresh\' | \'resume\';\n    whenReady?: true | undefined;\n    materialReferences: string[];\n    inputAttemptedAt: string | null;\n    receipt: string | null;\n    endReason: string | null;\n    exitSource?: string;\n    sdkFailure?: {\n        code: \'AUTH\' | \'QUOTA\' | \'RATE_LIMIT\' | \'INVALID_REQUEST\' | \'CONTEXT_WINDOW_EXCEEDED\' | \'NO_ADAPTER\' | \'SERVER\' | \'TRANSPORT\' | \'TIMEOUT\' | \'UNKNOWN\' | \'BLOCKED\' | \'MAX_TOKENS\';\n        status?: numbe /* …truncated — full shape in source */',
+    declaration: 'export interface TaskRunSummary {\n    codelyCheckpoint?: {\n        sessionId: Branded<\'CodelySessionId\'>;\n        digest: Branded<\'CodelyHistoryDigest\'>;\n    };\n    nativeCheckpoint?: {\n        threadId: Branded<\'NativeThreadId\'>;\n        turnId: Branded<\'NativeTurnId\'>;\n    };\n    nativeActivity?: Partial<Record<NativeActivityKind, number>>;\n    authorization?: TaskRunAuthorization;\n    previousCheckpoint?: TaskRunCheckpoint;\n    route?: TaskboardSdkRoute;\n    runId: TaskRunId;\n    previousRun: TaskRunId | null;\n    state: \'queued\' | \'preparing\' | \'running\' | \'finished\' | \'failed\' | \'canceled\' | \'interrupted\';\n    control: \'normal\' | \'stop_requested\' | \'finalizing\';\n    connection: \'connected\' | \'suspect\' | \'disconnected\';\n    stopFailure: StopFailure | null;\n    launchFailure: string | null;\n    revision: number;\n    workspace: string;\n    branch: string | null;\n    sessionId: SessionId;\n    sessionNotIncluded?: true;\n    lastEvent: RunSessionEvent | null;\n    interactions: TaskInteractionSummary[];\n    priorSessionId: SessionId | null;\n    mode: \'fresh\' | \'resume\';\n    whenReady?: true | undefined;\n    materialReferences: string[];\n    inputAttemptedAt: string | null;\n    receipt: string | null;\n    endReason: string | null;\n    exitSource?: string;\n    sdkFailure?: {\n        code: \'AUTH\' | \'QUOTA\' | \'RATE_LIMIT\' | \'INVALID_REQUEST\' | \'CONTEXT_WINDOW_EXCEEDED\' | \'NO_ADAPTER\' | \'SERVER\' | \'TRANSPORT\' | \'TIMEOUT\' | \'UNKNOWN\' | \'BLOCKED\' | \'MAX_TOKENS\' | \'LOCAL_REQUEST_BUDGET /* …truncated — full shape in source */',
   },
   {
     name: 'TaskStartCommand',
-    declaration: 'export interface TaskStartCommand extends TaskCommand {\n    persistNativeThread?: true | undefined;\n    retainCodelyHistory?: true | undefined;\n    nativeExecutor?: NativeTaskExecutor | undefined;\n    confirmedRoute?: TaskboardSdkRoute | undefined;\n    confirmedScript?: ProjectScript | undefined;\n    confirmedProjectMemoryRevision?: number | undefined;\n    confirmedInput?: string | undefined;\n    includePreviousHistory?: true | undefined;\n    whenReady?: true | undefined;\n    mode?: \'fresh\' | \'resume\';\n    previousRun: TaskRunId | null;\n    confirmation: WorkspaceInspection | null;\n    materials: TaskInputMaterial[];\n}',
+    declaration: 'export interface TaskStartCommand extends TaskCommand {\n    persistNativeThread?: true | undefined;\n    retainCodelyHistory?: true | undefined;\n    nativeExecutor?: NativeTaskExecutor | undefined;\n    confirmedRoute?: TaskboardSdkRoute | undefined;\n    confirmedScript?: ProjectScript | undefined;\n    confirmedProjectMemoryRevision?: number | undefined;\n    confirmedInput?: string | undefined;\n    includePreviousHistory?: true | undefined;\n    artifacts?: DeliveryArtifactReference[] | undefined;\n    whenReady?: true | undefined;\n    mode?: \'fresh\' | \'resume\';\n    previousRun: TaskRunId | null;\n    confirmation: WorkspaceInspection | null;\n    materials: TaskInputMaterial[];\n}',
   },
   {
     name: 'TaskStartReceipt',

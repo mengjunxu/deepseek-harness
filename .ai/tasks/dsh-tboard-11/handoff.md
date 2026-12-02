@@ -23,7 +23,8 @@ branch: codely_bridge
 
 ## 后续验收
 
-- 物理接收设备就绪并取得对应构建后，在干净测试环境执行 `node apps/web/tests/fixtures/taskboard-smoke.mjs --team-import .ai/tasks/dsh-tboard-11/evidence/portable-team-backup.json`。与[本机回执](evidence/macos-team.json)核对归档 SHA-256，并保存第二台设备及其构建的独立回执。该命令只创建临时测试 Host。
+- Windows x64 已用当前构建在独立 Web Host 恢复团队测试备份。归档 SHA-256 与[来源设备回执](evidence/macos-team.json)一致。[Windows 回执](evidence/windows-team-receiver.json)记录了两个项目、两位历史编辑者和接收端重新签发的只读权限。
+- 人工验收后的独立业务备份仍需传到第二台设备，核对已接受决定和原 Run。
 - 当前工作分支没有开放 PR。需要为实际 PR/CI 指定交付关联的仓库与 PR；已有签名 GitHub webhook 在本机有 19 项前置回归。实现并验证交付的准确提交、检查状态与人工验收的关系。远程节点的身份、领取、取消和恢复仍按 P3-01..06 单独验收。
 - G2 NFR02 继续等待 8 核、16 GB、SSD Mac。参考机到位后按 [TBOARD-09 性能口径](../dsh-tboard-09/performance.md) 复测。
 

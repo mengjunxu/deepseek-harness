@@ -1,0 +1,22 @@
+{
+  "task": "TBOARD-11",
+  "observedAt": "2026-12-02T23:32:58+08:00",
+  "node": "v26.10.0",
+  "carrier": "built dsh web, authenticated operator Remote, project member HTTP and independent SQLite",
+  "receiver": {
+    "archiveSha256": "df6e7ea54de3aa12f2d99dd0e21feea6a304cdbc3e82bbd28dc905b5d64d32f5",
+    "projects": 2,
+    "historicalEditors": 2,
+    "restoredAccounts": 0,
+    "receiverViewerRead": true,
+    "receiverViewerWriteDenied": true,
+    "startedRuns": 0,
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "buildSha256": {
+    "packages/api/taskboard-controller/lib/index.js": "4837c053df5c422373c751e4d7ef2c827daa5944ee8e6288f73b4d191c0fcdc3",
+    "apps/cli/lib/bin.js": "87dd715bb2f03ba14de9d4db67877d5ff37b6c036510abd8826006eaa65b0aff",
+    "apps/web/dist/taskboard-team.html": "ff76d5ce44d5147890b06b3440a2845f431e2e87f39f1e49b9d3904716c8fa22"
+  }
+}

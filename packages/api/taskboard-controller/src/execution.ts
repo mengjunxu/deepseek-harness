@@ -10,7 +10,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { input } from 'zod'
 import type { ExitEvidence } from './stop.ts'
 import { taskboardDomain, type TaskRecord } from './domain.ts'
-import { activeLeases, admission, continuesSession, deliveryRecord, interactionRecord, matchesWorkspace, reviewRecord, runProcessScope,
+import { activeLeases, admission, continuesSession, deliveryRecord, interactionRecord, matchesWorkspace, resolveDeliveryArtifact,
+  reviewRecord, runProcessScope,
   verifyNativeSuccessor, verifyProjectCheck, verifyCriteria, verifyReviewEvidence, verifyReturnAssessment, workspacePlanRecord,
   type DeliveryId, type DeliverySubmission, type RunAdmission, type RunProcessScope,
   type RuntimeBinding, type SavedTaskRun, type TaskDelivery, type TaskReview,
@@ -160,8 +161,10 @@ export class TaskExecutions {
   /**
    * @param domain - Taskboard's authoritative SQLite-backed domain.
    * @param maxParallelRuns - maximum simultaneous leases for independent workspaces.
+   * @param maxRepairRunsPerTask - optional admission cap counting repairs that acquired a lease.
    */
-  constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1) {}
+  constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1,
+    private readonly maxRepairRunsPerTask?: number) {}
 
   /**
    * Read a Run only while its recorded lease still belongs to the caller.
@@ -589,9 +592,18 @@ export class TaskExecutions {
       if (request.projectMemory && !isDeepStrictEqual(request.projectMemory, project?.projectMemory)) {
         throw new Error('project memory changed. Reopen the Run confirmation.')
       }
+      for (const artifact of request.artifacts ?? []) resolveDeliveryArtifact(request.projectId, artifact, tx.get('deliveries', artifact.deliveryId))
       const latestDeliveryId = task.deliveryIds.at(-1)
       const delivery = previous && latestDeliveryId ? tx.get('deliveries', latestDeliveryId) : undefined
       const priorReview = task.lastReview ? tx.get('reviews', task.lastReview) : undefined
+      if (priorReview?.verdict === 'return' && this.maxRepairRunsPerTask !== undefined) {
+        const used = task.activity.filter((entry) => {
+          if (entry.action !== 'run-requested' || !entry.runId) return false
+          const earlier = tx.get('runs', brandString<TaskRunId>(entry.runId))
+          return earlier !== undefined && earlier.generation !== null && earlier.input.reviewFeedback !== null
+        }).length
+        if (used >= this.maxRepairRunsPerTask) throw new Error('task repair Run limit reached')
+      }
       const run: SavedTaskRun = { admission: request, generation: null, admissionFingerprint: hash, taskRevision: task.task.revision,
         ...previous && { previousCheckpoint: precedingCheckpoint(previous, delivery) },
         ...(plan ? { workspacePlan: plan } : {}),

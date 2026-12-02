@@ -283,7 +283,7 @@ DONE 表示该行明确范围已有证据，PARTIAL 表示已验证一部分当�
 
 ### 12.3 P2 / V1：记忆、上下文优化、替换执行器
 
-P2-01 和 P2-02 单机项目记忆与上下文 DONE。[项目记忆](../../.ai/tasks/dsh-p2-project-memory/handoff.md)按项目隔离、按次保存至 Run。[Chat 与工作台共用历史裁剪](../../.ai/tasks/dsh-p2-project-context-completion/handoff.md)。新 SDK Session 可按目标模型预算引用已确认的历史片段。TaskSpec 保存实际选入的上下文、来源位置和表层替换代次。P2-03 TODO，P2-04 TODO，P2-05 DONE，P2-06 TODO，P2-07 TODO。[单机执行器接手](../../.ai/tasks/dsh-p2-native-handoff-restore/handoff.md)在切换和数据库恢复后保留前一 Run 及其检查点和交付引用。后继 Run 需要明确授权，交付需要人工验收。工作台必需的备份和恢复仍归 G2。
+P2-01 和 P2-02 单机项目记忆与上下文 DONE。[项目记忆](../../.ai/tasks/dsh-p2-project-memory/handoff.md)按项目隔离、按次保存至 Run。[Chat 与工作台共用历史裁剪](../../.ai/tasks/dsh-p2-project-context-completion/handoff.md)。新 SDK Session 可按目标模型预算引用已确认的历史片段。TaskSpec 保存实际选入的上下文、来源位置和表层替换代次。[P2-03 DONE](../../.ai/tasks/dsh-p2-delivery-artifacts/handoff.md)，SDK 输入、验收和交接使用封存文件及验证引用。[P2-04 PARTIAL](../../.ai/tasks/dsh-p2-run-input-reconciliation/handoff.md)，操作者可在 Windows 重启后核对原 SDK 回执，Windows 自动进程范围对账仍待完成。P2-05 DONE。[单机执行器接手](../../.ai/tasks/dsh-p2-native-handoff-restore/handoff.md)在切换和数据库恢复后保留前一 Run 及其检查点和交付引用。后继 Run 需要明确授权，交付需要人工验收。[P2-06 DONE](../../.ai/tasks/dsh-p2-task-budgets/handoff.md)，每个任务可限制修复次数，并为配置的 SDK 路由共享请求次数。[P2-07 DONE](../../.ai/tasks/dsh-p2-plan-revision/handoff.md)，TaskSpec 和项目交接保存显式工作流的计划版本。工作台必需的备份和恢复仍归 G2。
 
 ### 12.4 P3 / V2：多 PC Worker 与远程执行
 
@@ -352,7 +352,7 @@ Provider/额度/用量的具体证据集中在第 12.8 节，Taskboard 集中在
 | TBOARD-08 | DONE | [重启对账、导出/备份恢复及升级](../../.ai/tasks/dsh-tboard-08/plan.md) |
 | TBOARD-09 | BLOCKED | [真实编码验收已通过，参考机性能待复测](../../.ai/tasks/dsh-tboard-09/plan.md) |
 | TBOARD-10 | DONE | 有限并行、父子任务、前置验收和单次自动领取已通过 macOS Web/SDK 验证；[并发、定向停止与崩溃恢复证据](../../.ai/tasks/dsh-tboard-10/evidence/macos-parallel.json) |
-| TBOARD-11 | IN_PROGRESS | 本地团队账号、项目权限、双人编辑冲突和恢复后重新授权通过；[实际提交与 push CI](../../.ai/tasks/dsh-tboard-11/evidence/branch-ci.json)已关联，[人工接受并通过重启复核](../../.ai/tasks/dsh-tboard-11/evidence/accepted-restart.json)。草稿 PR 暂缓，远程节点及跨设备恢复留作待验；[检查点](../../.ai/tasks/dsh-tboard-11/handoff.md) |
+| TBOARD-11 | IN_PROGRESS | 本地团队账号、项目权限、双人编辑冲突和恢复后重新授权通过。[Windows 已恢复 Mac 团队测试备份](../../.ai/tasks/dsh-tboard-11/evidence/windows-team-receiver.json)。[实际提交与 push CI](../../.ai/tasks/dsh-tboard-11/evidence/branch-ci.json)已关联，[人工接受并通过重启复核](../../.ai/tasks/dsh-tboard-11/evidence/accepted-restart.json)。草稿 PR 暂缓。远程节点及人工验收后的业务备份跨设备恢复待验。[检查点](../../.ai/tasks/dsh-tboard-11/handoff.md)。 |
 
 ## 13. P0 执行器能力与实施基线（2026-10-30）
 

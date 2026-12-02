@@ -116,11 +116,48 @@ For `task.milestone.v1`, supply a nonempty ordered `steps` array. Each authorize
 
 Read `runTaskSpec(projectId, taskId, runId)` for the versioned specification captured at admission, including the workspace baseline, route, operator authorization, previous checkpoint and original SDK input. A missing historical route, authorization or checkpoint is returned as `null`.
 
+When a Run selected an explicit workflow, its specification and project handoff include `planRevision`. This identifies the requirements revision that introduced the workflow template and steps used by that Run. Later edits to the title or description can advance the requirements revision while retaining the same plan revision.
+
+Use `inspectRunInputEvidence` to look for the admitted input’s receipt and associated turn ending in its original local SDK Session. The result distinguishes an unattempted input, an unconfirmed receipt, an unavailable check and a matching receipt. The check returns Session metadata and preserves the recorded Run state, directory lease and queue.
+
 Use `executionRoute(projectId)` to read the current project memory. An operator replaces it with `setProjectMemory(projectId, expectedRevision, text)`. Use revision zero on a project without memory and empty text to clear it. Each change advances the revision. Text is limited to 4096 UTF-8 bytes. A Run can include the current nonempty memory by sending its revision as `confirmedProjectMemoryRevision`. The Host rejects a changed revision at admission and saves the confirmed text with the Run. It is included in the SDK user message and the business backup.
 
 `previewRunInput(request)` returns the exact new SDK message, the predecessor checkpoint and the serialized UTF-8 byte count. Set `execution.contextInputMaxBytes` to cap new messages prepared by the preview. The default is 65,536 bytes. When the Web Host has context window metadata for the exact SDK model route, the smaller of that cap and one quarter of the model window at four bytes per token applies. The cap estimates space for the new message. The SDK manages the system prompt, tools and any resumed Session history.
 
 A preview that fits supplies a digest for `startRun.confirmedInput`. The Host rechecks the digest and size in the admission transaction against the exact message, task version, mode, model route and predecessor. Oversized previews return the count and limit without echoing the message. Existing callers may omit the digest. `runTaskSpec` includes the admitted count and limit when a preview was confirmed. A business backup validates that confirmation against the stored input.
+
+Select files and deterministic checks from the previous Run’s delivery in the start dialog. Operator RPC clients can pass the `artifacts` references from any sealed delivery in the same project to `previewRunInput` and `startRun`. The SDK receives the confirmed references as metadata in the new user message. Their JSON bytes count towards the existing input budget. The Run specification and project handoff retain the selection after backup restoration.
+
+### Limit work per task
+
+Set the controller's optional `maxRepairRunsPerTask` to limit how many Runs can acquire a lease after a human returns a delivery. The limit counts across task revisions. A queued repair canceled before it acquires a lease leaves the allowance available. Use zero to disallow repair Runs.
+
+For SDK model requests, add the following file to `execution.patches` on the Web Host. Set the exact provider, model and usage source for your deployment, and put the SQLite file in a private Host directory outside the task workspaces. The controller supplies a stable request budget identity for the Task across SDK Sessions. The policy counts attempts to its configured routes and keeps the SQLite receipts across Host restarts. Keep that SQLite budget database when migrating the deployment. A Taskboard business backup includes the repair history.
+
+```yaml
+- id: storage-domain
+  config:
+    backend: json
+    routes:
+      request_budget: sqlite
+- insert:
+    - id: storage-sqlite
+      name: '@deepseek-ai/dsh-storage-sqlite'
+      config:
+        path: /absolute/private/taskboard-requests.db
+    - id: request-budget-policy
+      name: '@deepseek-ai/dsh-request-budget-policy'
+      config:
+        budgets:
+          - id: !!js process.env.DSH_TASKBOARD_REQUEST_BUDGET_ID
+            usageSource: unknown
+            maxRequests: 10
+            routes:
+              - provider: deepseek-official
+                models: [deepseek-v4-pro]
+```
+
+The SDK patch governs the configured SDK route. Native executor requests and separate Host coverage reviews each use their own controls. The budget is a local request count.
 
 For a fresh SDK Session, `includePreviousHistory` selects the previous SDK Run on the same task. The Host verifies its input receipt and saved event position before folding the source prefix. It retains text from user and assistant messages and compaction summaries within the space left by the task, project memory and files. It rejects a missing source, a mismatched position or a selection with no room for text. The SDK receives the excerpt as untrusted background in `previousHistory` of its new user message. The immutable input and backup retain the source Run, Session, event position, logical format, surface replacement generation, omitted text counts and retained messages. A fresh Session can use an excerpt prepared for a different model route.
 
@@ -147,6 +184,8 @@ Register an npm project with `projectScript: "test"` or `"build"`. A new start m
 An operator may also select a named package script, for example `projectScript: { manager: "pnpm", name: "verify:unit" }`. Both npm and pnpm accept script names beginning with a letter or digit and containing letters, digits, colons, dots, underscores or hyphens. Confirm the same manager and name at admission. The delivery retains the selected command. The exported coverage summary identifies a custom check as `project-script`. The SDK disables pnpm’s automatic dependency installation before running a check.
 
 Projects registered with `checkTrackedDiff: true` run `git diff --check` on tracked changes from the confirmed baseline when the Host captures a delivery. The snapshot stores the outcome. An unavailable check, including a non-Git workspace, or a failed check requires an acceptance reason in the human review feedback. Untracked files remain visible in the inventory. Until an operator requests an assessment of a delivery sealed by the local SDK workflow, `deliveryDetail.modelReviewStatus` is `not-requested`. Earlier records without this field return `null`. The delivery detail and project handoff expose `validationResults` for the sealed fingerprint. Each result identifies the check and outcome. The Host records observation time and any exit code. A check outside Git or without a usable exit status includes the reason. Older deliveries carry only the outcome originally recorded.
+
+The delivery detail and project handoff expose a `reference` with the project, task, delivery ID, version and snapshot fingerprint. Pass it to the operator-only `readDeliveryArtifact` with `kind: 'file'` and an inventory path, or `kind: 'validation'` and a recorded check name. A file comparison requires the original workspace to match the snapshot. A validation result retains its sealed observation after the workspace changes.
 
 Use `reviewDelivery` with the current task version and the exact delivery ID, delivery version, requirements revision and snapshot. Acceptance requires matching code and requirements, plus a reason for each failed or unexecuted check. Returning a delivery records feedback for the next Run and keeps the original records. Retrying a committed equivalent review returns its receipt.
 

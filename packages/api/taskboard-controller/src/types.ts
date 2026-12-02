@@ -275,6 +275,8 @@ export interface TaskStartCommand extends TaskCommand {
   confirmedInput?: string | undefined
   /** Include a bounded text excerpt from the preceding Run when opening a fresh SDK Session. */
   includePreviousHistory?: true | undefined
+  /** Exact file or check references selected from sealed deliveries in this project. */
+  artifacts?: DeliveryArtifactReference[] | undefined
   /** Permit exactly one fresh isolated Run once its blockers are accepted. */
   whenReady?: true | undefined
   mode?: 'fresh' | 'resume'
@@ -291,7 +293,7 @@ export interface TaskInputMaterial {
 
 /** Task and selected context to resolve before authorizing an SDK Run. */
 export type TaskRunPreviewRequest = Pick<TaskStartCommand,
-  'projectId' | 'taskId' | 'expectedVersion' | 'confirmedProjectMemoryRevision' | 'includePreviousHistory' | 'mode' | 'previousRun' | 'materials'
+  'projectId' | 'taskId' | 'expectedVersion' | 'confirmedProjectMemoryRevision' | 'includePreviousHistory' | 'mode' | 'previousRun' | 'materials' | 'artifacts'
 > & { confirmedRoute: TaskboardSdkRoute }
 
 /** Text retained from one verified predecessor Session prefix for a fresh Run. */
@@ -333,6 +335,8 @@ export interface TaskRunInputSnapshot {
   projectMemory?: TaskboardProjectMemory
   previousHistory?: TaskRunHistoryExcerpt
   materials: TaskInputMaterial[]
+  /** References supplied as metadata within the confirmed SDK input budget. */
+  artifacts?: DeliveryArtifactReference[]
 }
 
 /** Durable acknowledgement of one operator start, including its queued Run. */
@@ -350,6 +354,8 @@ export interface RunTaskSpec {
   runId: TaskRunId
   revision: number
   workspace: { directory: string; branch: string | null; baseline: string | null }
+  /** Source requirements revision for the selected workflow. */
+  planRevision?: number
   /** Route and consent are absent from admissions created before those fields were recorded. */
   route: TaskboardSdkRoute | null
   authorization: TaskRunAuthorization | null
@@ -373,6 +379,11 @@ export interface RunSessionEvent {
   time: number
   type: string
 }
+
+/** Receipt and ending observed by checking an original SDK Session read-only. */
+export type RunInputEvidence =
+  | { status: 'not-attempted' | 'unconfirmed' | 'unavailable' }
+  | { status: 'observed'; receipt: string; position: RunSessionEvent; outcome: 'finished' | 'failed' | 'interrupted' | null }
 
 /** Predecessor progress observed in the transaction that admitted a subsequent Run. */
 export interface TaskRunCheckpoint {
@@ -429,6 +440,7 @@ export interface TaskRunSummary {
   sdkFailure?: {
     code: 'AUTH' | 'QUOTA' | 'RATE_LIMIT' | 'INVALID_REQUEST' | 'CONTEXT_WINDOW_EXCEEDED' | 'NO_ADAPTER'
       | 'SERVER' | 'TRANSPORT' | 'TIMEOUT' | 'UNKNOWN' | 'BLOCKED' | 'MAX_TOKENS'
+      | 'LOCAL_REQUEST_BUDGET_EXHAUSTED'
     status?: number | undefined
   }
 }
@@ -469,6 +481,21 @@ export interface DeliverySummary {
   summary: string
   stale: boolean
 }
+
+/** Project and exact sealed Delivery that owns a file or check. */
+export interface DeliveryReference {
+  projectId: ProjectId
+  taskId: TaskId
+  deliveryId: DeliveryId
+  version: number
+  snapshot: string
+}
+
+/** Read a single member of the referenced Delivery's inventory. */
+export type DeliveryArtifactReference = DeliveryReference & (
+  | { kind: 'file'; path: string }
+  | { kind: 'validation'; check: ValidationResult['check'] }
+)
 
 /** A workspace-relative path shown in a delivery review. */
 export interface DeliveryFile {
@@ -545,6 +572,11 @@ export type DeliveryFileDiff =
   | { kind: 'file'; text: string }
   | { kind: 'binary' | 'oversized' | 'symlink' }
 
+/** Verified file comparison or recorded deterministic check. */
+export type DeliveryArtifact =
+  | { kind: 'file'; file: DeliveryFile; diff: DeliveryFileDiff }
+  | { kind: 'validation'; result: ValidationResult }
+
 /** Verification evidence supplied for exactly one confirmed acceptance criterion. */
 export interface DeliveryVerification {
   criterion: string
@@ -554,6 +586,8 @@ export interface DeliveryVerification {
 
 /** Full evidence and code inventory for an immutable Delivery. */
 export interface TaskDeliveryDetail extends DeliverySummary {
+  /** Identity shared by the file inventory and validation results. */
+  reference: DeliveryReference
   /** Stage of the original plan reviewed by this delivery. */
   milestone?: { position: number; total: number; goal: string }
 

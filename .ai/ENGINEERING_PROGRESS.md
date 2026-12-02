@@ -1,12 +1,24 @@
-# DSH ChatGPT 集成工程进度总结（截至 2026-12-02）
+# DSH ChatGPT 集成工程进度总结（截至 2026-12-03）
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
+
+## 2026-12-03 任务预算和计划版本
+
+P2-06 的任务修复预算和 SDK 请求预算已通过单机验证。未领取的修复取消时不计次数，已领取的修复跨重启计数。同一任务更换 SDK Session 后仍沿用配置的请求预算。P2-07 的 Run 规格及交接引用原工作流的需求版本，Windows 验证了分阶段退回、人工接受和恢复。[任务预算](tasks/dsh-p2-task-budgets/handoff.md)和[计划版本](tasks/dsh-p2-plan-revision/handoff.md)。
+
+## 2026-12-02 封存交付引用与重启核对
+
+P2-03 已通过单机工作台验收。操作者可在 SDK Run 启动前选择上次交付的文件与检查引用，并在恢复后核对已确认的 TaskSpec。P2-04 新增独立的原 Session 回执核对。Windows 实机验证 Host 重启后能读回原轮次且未重复派发。Windows 进程范围自动对账仍待实现。[交付引用](tasks/dsh-p2-delivery-artifacts/handoff.md)和[重启核对](tasks/dsh-p2-run-input-reconciliation/handoff.md)。
 
 ## 2026-12-02 单机项目记忆与上下文
 
 P2-01 和 P2-02 的单机交付已完成。Chat 和工作台共用历史文本裁剪。启动新 SDK Session 时可选入上次 Run 的历史片段，和项目记忆、材料一起预览。当前模型预算限制新增输入，确认后的片段、来源位置和表层替换代次随 Run 保存。浏览器验收覆盖文件缺失、位置错配、预览后内容变化、目标模型变更和备份读回。[验收与交接](tasks/dsh-p2-project-context-completion/handoff.md)。
 
-下一项为 P2-03 工件、验证与交付引用。G2 参考机性能复测和 TBOARD-11 的跨设备恢复、远程节点验收等待设备。草稿 PR 暂缓。[主计划的工作台清单](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md#1210-taskboard-增量-checklist)。
+G2 参考机性能复测、人工验收后的私有业务备份跨设备复核和远程节点验收等待所需资源。草稿 PR 暂缓。[主计划的工作台清单](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md#1210-taskboard-增量-checklist)。
+
+## 2026-12-02 Windows PC 工作台验收
+
+Windows x64 从锁定依赖构建通过，当前工作台 17 项 Web 用例、158 项 Host 与 Session 测试以及四项停止和权限探针通过。独立 Windows Web Host 恢复 Mac 导出的团队测试备份，保留两位编辑者的历史署名。接收端重新发放的只读账号可读且写入被拒绝。[Windows 验收与平台限制](tasks/dsh-taskboard-windows-current/handoff.md)。
 
 ## 2026-12-02 项目记忆
 

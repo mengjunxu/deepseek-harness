@@ -122,6 +122,7 @@ export function apply(ctx: Context): void {
       })
     },
     getRunSpec: (projectId, taskId, runId) => requireValue(remote.runTaskSpec(projectId, taskId, runId)),
+    inspectRunInputEvidence: (projectId, taskId, runId) => requireValue(remote.inspectRunInputEvidence(projectId, taskId, runId)),
     downloadRunSpec: spec => download('task-spec.json', () => JSON.stringify(spec, null, 2)),
     inspectRun(task, previous, resume) {
       if (resume && previous) return requireValue(remote.inspectPriorWorkspace(task.projectId, task.id, previous.runId))
@@ -144,7 +145,11 @@ export function apply(ctx: Context): void {
       return source.mutate(async () => { await requireValue(remote.answerRunInteraction(reply)) })
     },
     getDelivery: (task, id) => requireValue(remote.deliveryDetail(task.projectId, task.id, id)),
-    getDiff: (task, id, path) => requireValue(remote.deliveryDiff(task.projectId, task.id, id, path)),
+    async getDiff(reference) {
+      const artifact = await requireValue(remote.readDeliveryArtifact(reference))
+      if (artifact.kind !== 'file') throw new Error('expected a delivery file')
+      return artifact.diff
+    },
     requestCoverageReview(task, delivery, route) {
       return source.mutate(async () => {
         await requireValue(remote.requestModelReview({ commandId: commandId(), taskId: task.id, projectId: task.projectId,

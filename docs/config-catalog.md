@@ -255,7 +255,7 @@ export interface SettingsControllerInternals {
 ## `@deepseek-ai/dsh-api-taskboard-controller`
 
 - `inject`: `subprocess` · `storageDomain` · `storageBackendServiceKey('sqlite')`
-- `source`: [`packages/api/taskboard-controller/src/index.ts:124`](../packages/api/taskboard-controller/src/index.ts)
+- `source`: [`packages/api/taskboard-controller/src/index.ts:126`](../packages/api/taskboard-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host worktree directory, Git command limits and optional Run configuration. */
@@ -266,6 +266,8 @@ interface Config {
   stopTimeoutMs?: number
   /** Maximum simultaneous Runs in independent workspaces. */
   maxParallelRuns?: number
+  /** Optional cap on claimed repair Runs per task after human returns. */
+  maxRepairRunsPerTask?: number
   /** Maximum bytes buffered for one team member edit or comment. */
   memberRequestMaxBytes?: number
   /** Maximum duration of each Git subprocess in milliseconds. */

@@ -1,4 +1,4 @@
-/** The loopback model in this probe returns only text and starts no tools. */
+/** The loopback fixture uses text and in-process tools without child processes. */
 export const inject = ['taskboardController']
 
 export function apply(ctx) {
@@ -6,7 +6,7 @@ export function apply(ctx) {
   const attach = stops.attach
   ctx.effect(() => {
     stops.attach = (owner, client) => attach.call(stops, owner, client, () => Promise.resolve({
-      state: 'empty', source: 'text-only loopback model fixture',
+      state: 'empty', source: 'loopback fixture without child tools',
     }))
     return () => { stops.attach = attach }
   })

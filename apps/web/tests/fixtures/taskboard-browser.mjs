@@ -265,6 +265,42 @@ export function stopNativeRun(url, cookie) {
   }, false)
 }
 
+/** Use the preceding Delivery as input to an explicitly confirmed Run. */
+export function queueWithDeliveryReferences(url, cookie, name) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: 'SDK review', exact: true }).click()
+    await board.getByRole('region', { name: 'To do', exact: true }).getByRole('button', { name, exact: false }).click()
+    await board.getByRole('complementary', { name }).getByRole('button', { name: 'Start run', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Start run', exact: true })
+    const references = dialog.getByText('Delivery references', { exact: true })
+    await references.click()
+    await dialog.getByRole('checkbox', { name: 'notes.txt', exact: true }).check()
+    await dialog.getByRole('checkbox', { name: 'git-diff-check', exact: true }).check()
+    const preview = dialog.getByText(/^New SDK input/)
+    await preview.click()
+    const recorded = preview.locator('..')
+    await recorded.getByText('Delivery references', { exact: true }).click()
+    await expect(recorded.getByText('notes.txt', { exact: true })).toBeVisible()
+    await expect(recorded.getByText('git-diff-check', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Queue run', exact: true }).click()
+    await dialog.waitFor({ state: 'detached' })
+  })
+}
+
+/** Check the original Session receipt after the Web Host has reopened its database. */
+export function inspectSdkSessionReceipt(url, cookie, name, receipt) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: 'SDK review', exact: true }).click()
+    await board.getByRole('button', { name, exact: false }).click()
+    await board.getByRole('complementary', { name }).getByRole('button', { name: 'Saved input', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Saved input', exact: true })
+    await dialog.getByRole('button', { name: 'Check Session receipt', exact: true }).click()
+    const observation = dialog.getByRole('status').filter({ hasText: 'Session receipt found' })
+    await expect(observation).toContainText(receipt)
+    await expect(observation).toContainText('Finished')
+  })
+}
+
 async function checkNativePredecessor(dialog, source) {
   const summary = dialog.getByText('Previous run checkpoint', { exact: true })
   await summary.click()
