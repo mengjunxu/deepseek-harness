@@ -186,7 +186,7 @@ export class TaskExecutions {
   /**
    * Save the verified operating-system scope before submitting any input.
    * @param owner - Run and lease generation issuing input.
-   * @param evidence - verified scope and the original Host's exclusive lock.
+   * @param evidence - native scope and the information needed to reobserve it after restart.
    * @returns after the proof is durable.
    */
   bindProcessScope(owner: RuntimeBinding, evidence: RunProcessScope): Promise<void> {

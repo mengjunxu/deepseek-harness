@@ -175,7 +175,9 @@ Use `startRun` to queue the current task revision. Pass the provider and model s
 
 Use `setRelations` to set a parent and prerequisites in the same project. The parent groups tasks. Every prerequisite must reach human acceptance before dispatch. An operator can pass `whenReady: true` to `startRun` to authorize one fresh, isolated Run of the selected requirements. Cancel a waiting authorization before editing its requirements or relationships. A failure, return or backup restore requires a new operator command to run again.
 
-Use `stopRun` with the selected Run ID and current task version. A graceful request targets that Run's SDK child. After an unconfirmed stop, use `recheckRunStop` to observe the same child and tool-process scope without sending a signal, or issue an explicit force request through `stopRun`. The task detail reports the reason the lease remains held. The Host releases the lease only when it observes runtime exit and an empty owned tool-process scope. On macOS, the SDK starts in a separate launchd resource coalition. Before prompting, the Host records the coalition, launchd job, boot identity and its private ownership lock. A restarted Host can reobserve the saved scope once it acquires the original lock. An occupied or unverified scope keeps the directory locked. After the scope exits, the Host releases the lease and dispatches the next queued Run.
+Use `stopRun` with the selected Run ID and current task version. A graceful request targets that Run's SDK child. After an unconfirmed stop, use `recheckRunStop` to observe the same child and tool-process scope without sending a signal, or issue an explicit force request through `stopRun`. The task detail reports the reason the lease remains held. An occupied or unverified scope keeps the directory locked. After the Host verifies runtime and scope exit, it releases the lease and dispatches the next queued Run.
+
+On macOS, the Host saves the launchd coalition, job, boot identity and private ownership lock before prompting. Recovery first acquires that lock. On Windows, the Host saves the local Job Object identity before launching the SDK. A restarted Host on the same Windows installation verifies the Job's exit receipt and that the Job is gone before it reads the original Session and releases the lease. See the [SDK process scopes](../../sdk/client/README.md).
 
 Use `deliveryDetail` to read the original criteria, verification evidence and code inventory. Use `deliveryDiff` with a path from that inventory while the workspace matches the sealed fingerprint. Git deliveries list changes against the Run’s pinned commit and include non-ignored untracked files. Outside Git, review covers the files declared in the delivery and displays their current contents. Binary files and files beyond `gitOutputMaxBytes` return a display status. Use `exportReviewPackage` to read validation coverage for that delivery. The versioned JSON contains its identifiers, sealed fingerprint, original risk level, criterion status counts, changed-file counts by status, project check outcomes and counts of reported issues and unfinished items. The package omits project text, filenames, directories, Session data and credential fields. Downloading the package reads the selected delivery. Human decisions are recorded separately.
 
@@ -231,7 +233,7 @@ The controller contributes no model request prefix.
 
 ## Known Limitations and Deferred Work
 
-- The shipped Web profile leaves dispatch disabled. Automatic process-scope reconciliation requires a macOS graphical login and a Run launched with saved ownership evidence. Runs with an unverified scope keep their lease.
+- The shipped Web profile leaves dispatch disabled. Automatic process-scope reconciliation requires saved ownership evidence and either a Windows installation that launched the Run or a macOS graphical login.
 
 <a id="dev-note"></a>
 ### Dev Note

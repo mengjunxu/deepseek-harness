@@ -107,7 +107,7 @@ export interface Win32ProcessBindings {
   ): number
   waitForSingleObject(handle: NativePtr, milliseconds: number): number
   getExitCodeProcess(process: NativePtr, exitCode: NativePtr): number
-  createJobObjectW(attributes: null, name: null): NativePtr
+  createJobObjectW(attributes: null, name: string | null): NativePtr
   setInformationJobObject(job: NativePtr, cls: number, information: Buffer, length: number): number
   queryInformationJobObject(
     job: NativePtr,

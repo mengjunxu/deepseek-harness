@@ -90,6 +90,8 @@ console.log(result.finalResponse)
 
 需要协作停止时，先调用 `client.request('shutdown', {}, timeoutMs)`，再用 `client.waitForExit(timeoutMs)` 观察 SDK runtime 进程是否退出。观察超时会保留进程。管理进程树的应用还需确认子孙进程退出，才能释放独占资源。 在 macOS 上，`processScope: 'macos-launchd'` 会在当前图形登录用户的 launchd 域使用一次性任务启动 SDK。中继在传递 SDK 环境和输入前核验套接字对端。运行时退出后，`waitForProcessScope(signal)` 等到内核资源 coalition 的活动成员计数归零，再卸载任务。工具派生进程在重设父进程或进程组后仍属于同一 coalition。无法观察时返回 `unknown`，到达期限时中止等待。 在启动该进程的客户端上，`macosProcessScopeIdentity` 读取已验证的 launchd 任务、系统启动和 coalition 标识，供 Host 保存所有权。接管的 Host 取得原锁后，可用 `observeSavedMacosProcessScope` 核对该进程范围，无需重新连接旧 SDK。
 
+在 Windows 上，`processScope: 'windows-job'` 需要私有 `dshHome`，并将 SDK 纳入命名 Job Object。要支持重启恢复，在启动 SDK 前保存 `prepareWindowsProcessScope()` 返回的标识。Job 外的观察进程在 Host 连接关闭时结束成员，并在活动成员归零后写入本地退出凭据。`waitForProcessScope(signal)` 核对活动 Job 的成员。同一 Windows 安装上的 `observeSavedWindowsProcessScope` 要求原凭据存在且 Job 名称消失。Job 名称可能早于进程退出而消失。
+
 每种失败模式都映射到一个导出的错误类——协议错误响应、请求时限已到、响应超出文档化协议、运行时死亡——调用方可以按失败类型分支处理；这四个类从 [src/index.ts](src/index.ts) 导出。关闭采用私有的幂等阶梯（stdin EOF → SIGTERM → SIGKILL），位于 [src/dispose.ts](src/dispose.ts)，只在进程真正退出时结束。
 
 </details>

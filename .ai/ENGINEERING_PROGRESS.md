@@ -2,13 +2,17 @@
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
 
+## 2026-12-03 Windows 重启自动对账
+
+Windows 11 x64 实机验收覆盖 Web Host 强制退出、SDK 与 PowerShell 工具进程清理、原 Session 回执回补以及队列接续。旧 Run 缺少标识、标识来自其他 Windows 安装或退出凭据缺失时，目录租约继续保留。[Windows 对账交接](tasks/dsh-p2-windows-process-scope/handoff.md)。
+
 ## 2026-12-03 任务预算和计划版本
 
 P2-06 的任务修复预算和 SDK 请求预算已通过单机验证。未领取的修复取消时不计次数，已领取的修复跨重启计数。同一任务更换 SDK Session 后仍沿用配置的请求预算。P2-07 的 Run 规格及交接引用原工作流的需求版本，Windows 验证了分阶段退回、人工接受和恢复。[任务预算](tasks/dsh-p2-task-budgets/handoff.md)和[计划版本](tasks/dsh-p2-plan-revision/handoff.md)。
 
 ## 2026-12-02 封存交付引用与重启核对
 
-P2-03 已通过单机工作台验收。操作者可在 SDK Run 启动前选择上次交付的文件与检查引用，并在恢复后核对已确认的 TaskSpec。P2-04 新增独立的原 Session 回执核对。Windows 实机验证 Host 重启后能读回原轮次且未重复派发。Windows 进程范围自动对账仍待实现。[交付引用](tasks/dsh-p2-delivery-artifacts/handoff.md)和[重启核对](tasks/dsh-p2-run-input-reconciliation/handoff.md)。
+P2-03 已通过单机工作台验收。操作者可在 SDK Run 启动前选择上次交付的文件与检查引用，并在恢复后核对已确认的 TaskSpec。P2-04 新增独立的原 Session 回执核对。Windows 实机验证 Host 重启后能读回原轮次且未重复派发。[交付引用](tasks/dsh-p2-delivery-artifacts/handoff.md)和[重启核对](tasks/dsh-p2-run-input-reconciliation/handoff.md)。
 
 ## 2026-12-02 单机项目记忆与上下文
 

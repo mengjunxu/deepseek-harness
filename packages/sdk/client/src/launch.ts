@@ -16,6 +16,8 @@ export interface RuntimeProcessOptions {
   command: string
   args: string[]
   cwd?: string
+  /** Optional loader required by source subprocesses. */
+  sourceLoader?: string
   /** Materialize the complete child environment when the client starts its subprocess. */
   environment: () => NodeJS.ProcessEnv
   description: string
@@ -30,6 +32,8 @@ export interface RuntimeProcessOptions {
 export interface DshNodeLaunch {
   /** Arguments before the profile selector. */
   nodeArgs: string[]
+  /** Loader used by the source entry and any subprocess relays it needs. */
+  sourceLoader?: string
   /** Internal patches applied below caller-supplied patches. */
   patches: string[]
   /** Environment values required by the resolved entry mode. */
@@ -103,6 +107,7 @@ export function resolveDshNodeLaunchFromManifests(
   const loader = sourceLoaderUrl ?? import.meta.resolve('tsx/esm')
   return {
     nodeArgs: ['--import', loader, sourceBin],
+    sourceLoader: loader,
     patches: [sourcePatch],
     environment: { TSX_TSCONFIG_PATH: sourceTsconfig },
   }
@@ -141,6 +146,7 @@ export function resolveDshLaunch(
   return {
     command: process.execPath,
     args: [...dshLaunch.nodeArgs, '--profile', profile, ...patches.flatMap(path => ['--patch', path])],
+    ...dshLaunch.sourceLoader === undefined ? {} : { sourceLoader: dshLaunch.sourceLoader },
     ...options.processCwd === undefined ? {} : { cwd: resolve(callerCwd, options.processCwd) },
     environment: () => ({
       ...(options.env ?? process.env),

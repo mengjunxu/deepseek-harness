@@ -48,6 +48,17 @@ const hostCrashLostReceipt = process.argv.includes('--host-crash-lost-receipt')
 const hostCrashBeforeReceipt = process.argv.includes('--host-crash-before-receipt')
 const hostCrash = process.argv.includes('--host-crash') || hostCrashLostReceipt
 const crashTaskGoal = 'Keep a detached process after the Host crashes'
+const windowsScopeLegacy = process.argv.includes('--windows-job-legacy')
+const windowsScopeForeign = process.argv.includes('--windows-job-foreign')
+const windowsScopeMissingProof = process.argv.includes('--windows-job-missing-proof')
+const windowsScopeUnverified = windowsScopeLegacy || windowsScopeForeign || windowsScopeMissingProof
+const windowsJobCrash = process.argv.includes('--windows-job-crash') || windowsScopeUnverified
+const windowsLostReceipt = windowsJobCrash && !windowsScopeUnverified
+const successorGoal = 'Start once the Windows Job is gone'
+const hasNativeScope = process.platform === 'darwin' || process.platform === 'win32'
+let windowsMembers = []
+let windowsMembersAtSuccessor
+if (windowsJobCrash) assert.equal(process.platform, 'win32')
 const liveTurnOwnership = process.argv.includes('--live-turn-ownership')
 const runTurnGoal = 'Verify the Taskboard turn result'
 const earlierTurnGoal = 'Earlier SDK input'
@@ -143,7 +154,7 @@ async function boot(enableStart = false, home = join(root, 'home'), env = {}, bi
       assert.ok(child.kill('SIGKILL'))
       assert.deepEqual(await exited, [null, 'SIGKILL'])
     }
-    return { rpc, stop, crash, url, cookie }
+    return { rpc, stop, crash, url, cookie, diagnostic }
   } catch (error) {
     await stop()
     throw error
@@ -510,6 +521,103 @@ async function verifyHostCrash(projectId, confirmation) {
     recoveredMissingReceipt: hostCrashLostReceipt, fileAppends: 1 }
 }
 
+async function verifyWindowsJobCrash(projectId, confirmation) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { rpc } = server
+  const first = await createStartRequest(rpc, projectId, confirmation, crashTaskGoal)
+  const next = await createStartRequest(rpc, projectId, confirmation, successorGoal)
+  const admitted = await rpc('startRun', { request: first })
+  const queued = await rpc('startRun', { request: next })
+  const deadline = AbortSignal.timeout(35_000)
+  const [writer, sdk] = await Promise.all(['scope-tool.pid', 'scope-sdk.pid'].map(file => waitForPidFile(file, deadline))).catch(async error => {
+    const { runs: [run] } = await rpc('detail', { projectId, taskId: first.taskId })
+    const latest = modelRequests.map(body => JSON.parse(body).messages.at(-1))
+    throw new Error(`Windows Job fixture processes did not start. ${JSON.stringify({ run, latest })}\n${server.diagnostic()}`, { cause: error })
+  })
+  windowsMembers = [writer, sdk]
+  assert.notEqual(writer, sdk)
+  assert.ok(windowsMembers.every(processAlive))
+  const before = await pollRun(rpc, projectId, first.taskId, run => run.inputAttemptedAt !== null)
+  const receipt = windowsLostReceipt ? await waitForFaultMarker(deadline) :
+    (await pollRun(rpc, projectId, first.taskId, run => run.receipt !== null)).receipt
+  if (windowsLostReceipt) assert.equal(before.receipt, null)
+
+  const contender = await boot(true)
+  try {
+    const { runs: [stillOwned] } = await contender.rpc('detail', { projectId, taskId: first.taskId })
+    const { runs: [waiting] } = await contender.rpc('detail', { projectId, taskId: next.taskId })
+    assert.equal(stillOwned.connection, before.connection)
+    assert.equal(stillOwned.exitSource ?? null, null)
+    assert.equal(waiting.state, 'queued')
+    assert.equal(waiting.inputAttemptedAt, null)
+    assert.equal(modelRequests.length, 1)
+    assert.ok(windowsMembers.every(processAlive))
+  } finally { await contender.stop() }
+
+  await server.crash()
+  // The watcher settles its Job before a replacement Host invokes recovery.
+  try {
+    while (windowsMembers.some(processAlive)) await delay(20, undefined, { signal: deadline })
+  } catch (error) {
+    throw new Error(`Windows SDK or tool survived Host exit: ${windowsMembers.filter(processAlive)}\n${server.diagnostic()}`, { cause: error })
+  }
+  const stored = new DatabaseSync(database)
+  let proofPath
+  let jobId
+  try {
+    const run = JSON.parse(stored.prepare('SELECT value FROM u_taskboard_runs WHERE key = ?').get(admitted.runId).value)
+    assert.equal(run.processScope.identity.kind, 'windows-job')
+    jobId = run.processScope.identity.jobId
+    proofPath = join(run.admission.session.home, `taskboard-job-${jobId}.exit`)
+    if (windowsLostReceipt) assert.equal(run.receipt ?? null, null)
+    if (windowsScopeLegacy || windowsScopeForeign) {
+      if (windowsScopeLegacy) delete run.processScope
+      else run.processScope.identity.installation = '0'.repeat(64)
+      stored.prepare('UPDATE u_taskboard_runs SET value = ? WHERE key = ?').run(JSON.stringify(run), admitted.runId)
+    }
+  } finally { stored.close() }
+  while (true) {
+    try {
+      assert.equal(await readFile(proofPath, 'utf8'), 'Global\\ai.deepseek.dsh.sdk.' + jobId)
+      break
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+    try { await delay(20, undefined, { signal: deadline }) } catch (error) {
+      throw new Error(`Windows Job watcher did not save its exit receipt.\n${server.diagnostic()}`, { cause: error })
+    }
+  }
+  if (windowsScopeMissingProof) await rm(proofPath)
+
+  server = await boot(true)
+  const replay = await Promise.all([first, next, next].map(request => server.rpc('startRun', { request })))
+  assert.deepEqual(replay, [admitted, queued, queued])
+  if (windowsScopeUnverified) {
+    const active = await server.rpc('detail', { projectId, taskId: first.taskId })
+    const waiting = await server.rpc('detail', { projectId, taskId: next.taskId })
+    assert.equal(active.runs[0].state, 'running')
+    assert.equal(active.runs[0].exitSource ?? null, null)
+    assert.equal(waiting.runs[0].state, 'queued')
+    assert.equal(waiting.runs[0].inputAttemptedAt, null)
+    assert.equal(modelRequests.length, 1)
+    const evidence = windowsScopeLegacy ? 'absent' : windowsScopeForeign ? 'different-installation' : 'missing-quiescence-receipt'
+    return { evidence, leaseRetained: true, queuedInputSent: false }
+  }
+
+  const stopped = await pollRun(server.rpc, projectId, first.taskId, run => run.state === 'interrupted')
+  assert.equal(stopped.receipt, receipt)
+  assert.equal(stopped.exitSource, 'persisted SDK Windows Job Object')
+  const finished = await pollRun(server.rpc, projectId, next.taskId, run => run.state === 'finished')
+  assert.equal(finished.runId, queued.runId)
+  assert.ok(finished.receipt)
+  assert.deepEqual(windowsMembersAtSuccessor, [])
+  assert.equal(modelRequests.length, 2)
+  assert.match(modelRequests[1], new RegExp(successorGoal))
+  assert.equal((await readFile(join(projectRoot, 'scope-writes.log'), 'utf8')).trim(), String(writer))
+  return { liveHostLeaseRetained: true, hostCrashed: true, processesExited: windowsMembers.length, watcherRecordedQuiescence: true,
+    recoveredMissingReceipt: true, nextRunFinished: true, duplicateInputs: 0 }
+}
+
 async function verifyHostCrashBeforeReceipt(projectId, confirmation) {
   const { rpc } = server
   const start = await createStartRequest(rpc, projectId, confirmation, 'Use the exact same prompt text')
@@ -607,7 +715,7 @@ async function verifyDisconnect(rpc, projectId, confirmation) {
   } })
   await rpc('recheckRunStop', { projectId, taskId: first.taskId, runId: firstRun.runId })
   const { runs: [stopped] } = await rpc('detail', { projectId, taskId: first.taskId })
-  assert.equal(stopped.state, process.platform === 'darwin' ? 'interrupted' : 'running')
+  assert.equal(stopped.state, hasNativeScope ? 'interrupted' : 'running')
   assert.equal(stopped.lastEvent?.seq, recovered.lastEvent.seq)
   await server.stop()
   server = await boot(true)
@@ -675,7 +783,7 @@ async function verifyTaskTools(rpc, projectId, confirmation) {
   const untouched = await rpc('detail', { projectId, taskId: other.taskId })
   assert.equal(untouched.activity.length, 2)
   assert.equal(untouched.task.status, 'todo')
-  assert.equal(view.task.status, process.platform === 'darwin' ? 'blocked' : 'in_progress')
+  assert.equal(view.task.status, hasNativeScope ? 'blocked' : 'in_progress')
   const tools = JSON.parse(modelRequests[0]).tools.map(tool => tool.name)
   assert.deepEqual(tools.filter(name => name.startsWith('taskboard_')).sort(), ['taskboard_read', 'taskboard_submit_delivery', 'taskboard_update'])
   assert.match(modelRequests[2], /[Uu]nrecognized key/)
@@ -889,7 +997,7 @@ async function verifyDispatch(rpc, projectId, confirmation, modelRequests) {
   assert.ok(progressed.lastEvent.seq >= 0)
   assert.ok(progressed.lastEvent.time > 0)
   const stopped = await pollRun(rpc, projectId, first.taskId, candidate => candidate.state === 'finished' || candidate.stopFailure !== null)
-  const stopRetainedLease = process.platform !== 'darwin'
+  const stopRetainedLease = !hasNativeScope
   assert.equal(stopped.stopFailure, stopRetainedLease ? 'scope-unknown' : null)
   assert.equal(stopped.state, stopRetainedLease ? 'running' : 'finished')
   return {
@@ -2077,6 +2185,7 @@ const model = createServer(async (request, response) => {
   for await (const chunk of request) body += chunk
   const isReviewer = coverageReviewProbe && request.url === '/v1/responses'
   const requestIndex = isReviewer ? reviewRequests.push(JSON.parse(body)) : modelRequests.push(body)
+  if (windowsJobCrash && body.includes(successorGoal)) windowsMembersAtSuccessor = windowsMembers.filter(processAlive)
   if (openaiDeployment || isReviewer) {
     if (isReviewer) {
       if (requestIndex === 1) await verifyPendingReview(JSON.parse(body))
@@ -2134,7 +2243,7 @@ const model = createServer(async (request, response) => {
       knownIssues: ['Hosted CI and human review are tracked independently'],
       verification: [{ criterion: acceptance[0], status: 'passed', evidence: 'node --test scripts/taskboard/delivery-ci.test.mjs passed on the delivered checkout' }] } }
   }
-  const requestScopeTool = hostCrash ? JSON.stringify(JSON.parse(body).messages.at(-1)).includes(crashTaskGoal)
+  const requestScopeTool = hostCrash || windowsJobCrash ? JSON.stringify(JSON.parse(body).messages.at(-1)).includes(crashTaskGoal)
     : macosScope && requestIndex === 1
   let validationTool
   if (scriptScope && requestIndex === 1) validationTool = { name: 'taskboard_read', input: {} }
@@ -2147,7 +2256,10 @@ const model = createServer(async (request, response) => {
   const tool = milestoneProbe ? milestoneTool(requestIndex, body) : scriptScope ? validationTool : prDelivery ? prTool : parallel ? parallelTool(body) : browserRunProbe ? browserRunTool(modelRequests.length, body)
     : interactionProbe ? interactionTool(modelRequests.length) : taskToolsProbe ? scopedTaskTool(modelRequests.length, body)
     : deliveryProbe ? deliveryTool(modelRequests.length, body) : requestScopeTool ? {
-    name: 'bash', input: { command: [process.execPath, scopeToolPath].map(quoteShell).join(' '), description: 'Keep the fixture child alive' },
+    name: windowsJobCrash ? 'pwsh' : 'bash', input: {
+      command: windowsJobCrash ? 'Add-Content -LiteralPath scope-writes.log -Value $PID; Set-Content -LiteralPath scope-tool.pid -Value $PID; Start-Sleep -Seconds 90'
+        : [process.execPath, scopeToolPath].map(quoteShell).join(' '), description: 'Keep the fixture child alive',
+    },
   } : undefined
   const frames = [
     { type: 'message_start', message: { id: 'dispatch-fixture', model: 'deepseek-v4-pro', usage: { input_tokens: 1, output_tokens: 0 } } },
@@ -2210,7 +2322,10 @@ async function lossOfSdkReplyPatch() {
   await copyFile(new URL('./' + filename, import.meta.url), join(root, filename))
   const patch = join(root, 'drop-sdk-ack.yml')
   await writeFile(patch, JSON.stringify([{ insert: [{
-    id: 'taskboard-drop-sdk-ack', name: './' + filename, config: { marker: faultMarker, dropFailedTurn: failedRecovery },
+    id: 'taskboard-drop-sdk-ack', name: './' + filename, config: {
+      marker: faultMarker, dropFailedTurn: failedRecovery,
+      ...(windowsJobCrash && { pidFile: join(projectRoot, 'scope-sdk.pid'), keepReply: !windowsLostReceipt }),
+    },
   }] }]))
   return patch
 }
@@ -2629,9 +2744,9 @@ try {
   if (parallel || resume || deliveryProbe || browserRunProbe || milestoneProbe || nativeExecutor || missingPreference) await createProjectBaseline()
   if (scriptScope) await writeFile(join(projectRoot, 'package.json'), JSON.stringify({ private: true, scripts: { test: 'node taskboard-scope-tool.mjs' } }))
   if (macosScope) await copyFile(new URL('./taskboard-mac-scope-tool.mjs', import.meta.url), scopeToolPath)
-  const sdkPatches = lostReceipt || hostCrashLostReceipt || failedRecovery ? [await lossOfSdkReplyPatch()]
+  const sdkPatches = lostReceipt || hostCrashLostReceipt || windowsJobCrash || failedRecovery ? [await lossOfSdkReplyPatch()]
     : hostCrashBeforeReceipt ? [await withholdSdkPromptPatch()] : liveTurnOwnership ? [await prependIndependentPromptPatch()] : []
-  if (parallel || denied || resume || macosScope || hostCrashBeforeReceipt || interactionProbe || disconnectProbe || projectMemoryProbe || runContextProbe
+  if (parallel || denied || resume || macosScope || windowsJobCrash || hostCrashBeforeReceipt || interactionProbe || disconnectProbe || projectMemoryProbe || runContextProbe
     || taskBudgetProbe
     || missingPreference || nativeExecutor || milestoneProbe || taskToolsProbe || deliveryProbe || browserRunProbe || failedRetryProbe || liveTurnOwnership || prDelivery) {
     const invalid = join(root, 'invalid-approval.yml')
@@ -2639,7 +2754,7 @@ try {
     await once(model.listen(0, '127.0.0.1'), 'listening')
     // Delivery uses only SDK-local filesystem and Taskboard handlers.
     const noChildTools = resume || projectMemoryProbe || runContextProbe || taskBudgetProbe || milestoneProbe || (deliveryProbe && !backupProbe)
-    const scopeFixture = noChildTools && process.platform !== 'darwin' ? 'taskboard-text-only-scope' : undefined
+    const scopeFixture = noChildTools && !hasNativeScope ? 'taskboard-text-only-scope' : undefined
     const patches = denied ? [invalid] : interactionProbe || browserRunProbe ? [await interactionPatch()] : disconnectProbe ? [await disconnectPatch()] : sdkPatches
     if (taskBudgetProbe) {
       const readme = await readFile(new URL('../../../../packages/api/taskboard-controller/README.md', import.meta.url), 'utf8')
@@ -3162,6 +3277,8 @@ try {
     console.log(JSON.stringify(await verifyHostCrash(projectId, inspected)))
   } else if (hostCrashBeforeReceipt) {
     console.log(JSON.stringify(await verifyHostCrashBeforeReceipt(projectId, inspected)))
+  } else if (windowsJobCrash) {
+    console.log(JSON.stringify(await verifyWindowsJobCrash(projectId, inspected)))
   } else if (liveTurnOwnership) {
     const start = await createStartRequest(server.rpc, projectId, inspected, runTurnGoal)
     const { runId } = await server.rpc('startRun', { request: start })
@@ -3233,14 +3350,16 @@ try {
   } else if (denied) {
     const request = await createStartRequest(server.rpc, projectId, inspected, 'Permission must activate before input')
     await server.rpc('startRun', { request })
-    const rejected = await pollRun(server.rpc, projectId, request.taskId, run => run.launchFailure !== null)
-    assert.equal(rejected.launchFailure, 'SDK permission handshake')
-    assert.equal(rejected.connection, 'suspect')
+    const leaseRetained = process.platform !== 'win32'
+    const rejected = await pollRun(server.rpc, projectId, request.taskId, run => leaseRetained ? run.launchFailure !== null : run.state === 'failed')
+    assert.equal(leaseRetained ? rejected.launchFailure : rejected.endReason, 'SDK permission handshake')
+    assert.equal(rejected.connection, leaseRetained ? 'suspect' : 'disconnected')
+    if (!leaseRetained) assert.equal(rejected.exitSource, 'persisted SDK Windows Job Object')
     assert.equal(rejected.inputAttemptedAt, null)
     assert.equal(rejected.receipt, null)
     assert.equal(modelRequests.length, 0)
     assert.deepEqual(await server.rpc('startRun', { request }), { commandId: request.commandId, runId: request.commandId, version: 3, revision: 1 })
-    console.log(JSON.stringify({ permissionBlockedInput: true, modelRequests: 0, leaseRetained: true }))
+    console.log(JSON.stringify({ permissionBlockedInput: true, modelRequests: 0, leaseRetained }))
   } else if (dispatch) {
     const movedProject = randomUUID()
     const directory = join(root, 'before-move')

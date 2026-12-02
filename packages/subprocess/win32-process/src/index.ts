@@ -2,6 +2,7 @@
 
 export { ERROR_INSUFFICIENT_BUFFER } from './abi.ts'
 export * from './errors.ts'
+export { joinNamedWindowsJob, namedWindowsJobPresence, ownNamedWindowsJob, watchNamedWindowsJob, watchWindowsProcess, windowsInstallationId } from './named-job.ts'
 export {
   allocPtrSlot,
   allocUint32,

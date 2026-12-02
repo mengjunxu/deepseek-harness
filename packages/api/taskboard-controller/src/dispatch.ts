@@ -1,5 +1,5 @@
 /** Host dispatch from committed queue entries to isolated SDK runtimes. */
-import { observeSavedMacosProcessScope, type DeepSeekHarness, type NotificationSubscription } from '@deepseek-ai/dsh-sdk-client'
+import { observeSavedMacosProcessScope, observeSavedWindowsProcessScope, type DeepSeekHarness, type NotificationSubscription } from '@deepseek-ai/dsh-sdk-client'
 import { createHash } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { z } from 'zod'
@@ -130,20 +130,23 @@ export class RunDispatch {
   }
 
   private async recover(active: { owner: RuntimeBinding; run: TaskRun }): Promise<void> {
-    if (process.platform !== 'darwin') return
     const { executions, signal, stopTimeoutMs, stops, warn } = this.options
     const scope = active.run.processScope
     if (!scope) return
-    const lock = await RunProcessLock.recover(active.run, scope.lock)
-    if (!lock) return
+    const macos = 'lock' in scope
+    if (process.platform !== (macos ? 'darwin' : 'win32')) return
+    const lock = macos ? await RunProcessLock.recover(active.run, scope.lock) : undefined
+    if (macos && !lock) return
     try {
       signal.throwIfAborted()
       const { owner } = active
       if (!(await executions.activeRuns()).some(entry => entry.owner.runtimeId === owner.runtimeId)) return
-      await executions.disconnectedHost(owner)
+      if (macos) await executions.disconnectedHost(owner)
       const observation = AbortSignal.any([signal, AbortSignal.timeout(stopTimeoutMs)])
-      const state = await observeSavedMacosProcessScope(scope.identity, observation)
+      const state = macos ? await observeSavedMacosProcessScope(scope.identity, observation)
+        : await observeSavedWindowsProcessScope(scope.identity, active.run.admission.session.home, observation)
       if (state === 'empty') {
+        if (!macos) await executions.disconnectedHost(owner)
         const reconciled = await recoverSessionPosition(active.run, signal).catch(() => {
           if (!signal.aborted) warn(`Taskboard Run ${owner.runId} could not read its stored Session during restart`)
           return undefined
@@ -152,7 +155,8 @@ export class RunDispatch {
           if (!active.run.receipt) await executions.started(owner, reconciled.receipt)
           await executions.observeSessionEvent(owner, active.run.admission.session.sessionId, reconciled.position)
         }
-        await stops.recoveredExit(owner, { runtimeId: owner.runtimeId, source: 'persisted SDK launchd resource coalition' }, reconciled?.outcome)
+        const source = macos ? 'persisted SDK launchd resource coalition' : 'persisted SDK Windows Job Object'
+        await stops.recoveredExit(owner, { runtimeId: owner.runtimeId, source }, reconciled?.outcome)
       } else if (state === 'occupied' && !this.recoveryRetry) {
         this.recoveryRetry = setTimeout(() => { this.recoveryRetry = undefined; this.wake() }, stopTimeoutMs)
         this.recoveryRetry.unref()
@@ -160,7 +164,7 @@ export class RunDispatch {
     } catch (_error) {
       if (!signal.aborted) warn(`Taskboard Run ${active.owner.runId} could not reconcile its persisted process scope`)
     } finally {
-      await lock.close()
+      await lock?.close()
     }
   }
 
@@ -169,6 +173,9 @@ export class RunDispatch {
     const owner = { ...run.admission, generation: run.generation }
     let harness: DeepSeekHarness | undefined
     let processLock: RunProcessLock | undefined
+    let runtime: OwnedRuntime | undefined
+    let windowsScopeSaved = false
+    const processScope = process.platform === 'win32' ? 'windows-job' : process.platform === 'darwin' ? 'macos-launchd' : undefined
     let stage = 'previous SDK cleanup'
     try {
       signal.throwIfAborted()
@@ -181,11 +188,17 @@ export class RunDispatch {
       if (process.platform === 'darwin') processLock = await RunProcessLock.create(run)
       signal.throwIfAborted()
       stage = 'SDK permission handshake'
-      harness = createTaskRuntime({
-        ...options, ...process.platform === 'darwin' ? { processScope: 'macos-launchd' } : {},
-      })
-      const runtime: OwnedRuntime = { harness, ...processLock && { processLock } }
+      harness = createTaskRuntime({ ...options, ...processScope && { processScope } })
+      runtime = { harness, ...processLock && { processLock } }
       this.runtimes.set(owner.runId, runtime)
+      if (processScope === 'windows-job') {
+        stage = 'SDK process scope persistence'
+        const identity = harness.client.prepareWindowsProcessScope()
+        await executions.bindProcessScope(owner, { identity })
+        windowsScopeSaved = true
+        signal.throwIfAborted()
+        stage = 'SDK permission handshake'
+      }
       await harness.start()
       signal.throwIfAborted()
       const client = harness.client
@@ -197,7 +210,8 @@ export class RunDispatch {
       }
       runtime.detach = await stops.attach(owner, client, async stopSignal => ({
         state: await client.waitForProcessScope(stopSignal),
-        source: client.options.processScope ? 'SDK launchd resource coalition' : 'SDK has no complete process scope',
+        source: processScope === 'windows-job' ? 'SDK Windows Job Object'
+          : processScope === 'macos-launchd' ? 'SDK launchd resource coalition' : 'SDK has no complete process scope',
       }))
       if (await stops.shutdownAfterAttach(owner)) return
       const { session, mode } = run.admission
@@ -221,6 +235,16 @@ export class RunDispatch {
         return
       }
       if (signal.aborted) return
+      if (processScope === 'windows-job' && runtime && !runtime.detach) {
+        if (windowsScopeSaved) await executions.launchUnconfirmed(owner, stage)
+        try {
+          await this.disposeRuntime(runtime)
+        } finally {
+          this.runtimes.delete(owner.runId)
+        }
+        if (!windowsScopeSaved) await executions.failedBeforeLaunch(owner, stage)
+        return
+      }
       warn(`Taskboard Run ${owner.runId} requires reconciliation after ${stage}`)
       await executions.launchUnconfirmed(owner, stage)
       return

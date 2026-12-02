@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock'
 import type { RunProcessScope, TaskRun } from './execution-domain.ts'
 
-type LockIdentity = RunProcessScope['lock']
+type LockIdentity = Extract<RunProcessScope, { lock: object }>['lock']
 
 function lockPath(run: TaskRun): string {
   return join(run.admission.session.home, `taskboard-${run.admission.runtimeId}.lock`)

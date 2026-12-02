@@ -274,6 +274,7 @@ describe('package payload constraints', () => {
   it.each([
     ['packages/api/taskboard-controller', 'sdk-permissions.patch.yml'],
     ['packages/sdk/client', 'macos-runtime.mjs'],
+    ['packages/sdk/client', 'windows-runtime.mjs'],
   ])('publishes the runtime asset for %s and rejects an omitted or unrelated asset', (dir, asset) => {
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
     expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])

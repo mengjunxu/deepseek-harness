@@ -175,8 +175,8 @@ export function readWorkspaceManifests(repositoryRoot: string): WorkspaceManifes
 
 const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // Taskboard requires native permission services before its SDK accepts input.
-  '@deepseek-ai/dsh-api-taskboard-controller': ['sdk-permissions.patch.yml'],
-  '@deepseek-ai/dsh-sdk-client': ['macos-runtime.mjs'],
+  '@deepseek-ai/dsh-api-taskboard-controller': ['sdk-native.patch.yml', 'sdk-permissions.patch.yml'],
+  '@deepseek-ai/dsh-sdk-client': ['macos-runtime.mjs', 'windows-runtime.mjs'],
   // The exported profile patch enables SIWC only when its caller applies it.
   '@deepseek-ai/dsh-experimental-chatgpt-plan': ['cordis.patch.yml'],
   // Owned Worker bundles import this public bootstrap before their business entry.

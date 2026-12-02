@@ -10710,6 +10710,9 @@ importers:
       '@deepseek-ai/dsh':
         specifier: workspace:*
         version: link:../../../apps/cli
+      '@deepseek-ai/dsh-win32-process':
+        specifier: workspace:*
+        version: link:../../subprocess/win32-process
       koffi:
         specifier: ^3.1.0
         version: 3.1.1

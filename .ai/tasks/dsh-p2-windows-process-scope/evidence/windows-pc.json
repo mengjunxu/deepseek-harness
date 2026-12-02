@@ -1,0 +1,82 @@
+{
+  "platform": {
+    "os": "Windows 11 Pro",
+    "build": "26300",
+    "nodePlatform": "win32",
+    "arch": "x64",
+    "node": "v26.10.0"
+  },
+  "observedOn": "2026-12-03",
+  "webHostCrash": {
+    "secondHostRetainedLiveRunLease": true,
+    "originalHostForceTerminated": true,
+    "sdkAndPowerShellProcessesExited": true,
+    "watcherRecordedQuiescenceBeforeReplacementHost": true,
+    "originalInputReceiptRecoveredFromSession": true,
+    "originalInputReplays": 0,
+    "successorRunsCompleted": 1
+  },
+  "retainedLeaseWithoutDispatch": [
+    "legacy Run with no Job identity",
+    "other Windows installation identity",
+    "missing quiescence receipt"
+  ],
+  "checks": [
+    {
+      "command": "pnpm run build",
+      "result": "PASS"
+    },
+    {
+      "command": "pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/taskboard.e2e.ts --reporter=verbose",
+      "result": "PASS",
+      "passed": 24,
+      "platformSkipped": 23
+    },
+    {
+      "command": "pnpm exec vitest run packages/api/taskboard-controller/tests/taskboard.host.spec.ts packages/sdk/client/tests packages/subprocess/win32-process/tests scripts/check-workspace-constraints.spec.ts --testTimeout 90000",
+      "result": "PASS",
+      "passed": 286
+    },
+    {
+      "command": "pnpm run verify-application-entrypoints",
+      "result": "PASS"
+    },
+    {
+      "command": "pnpm run constraints",
+      "result": "PASS"
+    },
+    {
+      "command": "pnpm run doc-sync",
+      "result": "FAIL",
+      "passed": 41,
+      "failedCheck": "verify-export-jsdoc",
+      "followUp": "Explicit return types added to the three reported exports."
+    },
+    {
+      "command": "pnpm run verify-export-jsdoc",
+      "result": "PASS"
+    },
+    {
+      "command": "pnpm exec tsc -b packages/sdk/client packages/subprocess/win32-process packages/api/taskboard-controller",
+      "result": "PASS"
+    },
+    {
+      "command": "pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/taskboard.e2e.ts -t 'Windows SDK Job|Windows Run lease|SDK permission activation|claims the queue'",
+      "result": "PASS",
+      "passed": 6
+    }
+  ],
+  "deferred": [
+    "macOS rerun",
+    "remote execution nodes"
+  ],
+  "sourceSha256": {
+    "packages/api/taskboard-controller/src/dispatch.ts": "232ca2371214f8ca63af02878d3de22c423a2506aebfc33b83a22187569425bc",
+    "packages/sdk/client/src/client.ts": "ccfded96778fcf46d134d38c7ac3e61a70fa3b833dbed2843db5b17bc594bfae",
+    "packages/sdk/client/src/windows-scope.ts": "f638c64cf80398803308703ba3225ee085b120de44af9c303af559d4477544ae",
+    "packages/sdk/client/windows-runtime.mjs": "0b09058bbe19f41c5b0797160a0ed53d506710617eec1be0810d28113ae761bc",
+    "packages/subprocess/win32-process/src/named-job.ts": "5f6173211afb208cf499dec8e97fea3584d3d34253c59ac3b68fe15faf537486",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "3085fdad28c1de6b5d537d044003159ec71cbd4aa01b93e9f8e3202b334feb21",
+    "apps/web/tests/taskboard.e2e.ts": "258a0b4f9f7175116820b351cf7aa43aef4135df9e813f78243f8eee4092727c"
+  }
+}

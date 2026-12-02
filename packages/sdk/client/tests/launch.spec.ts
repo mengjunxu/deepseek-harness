@@ -96,12 +96,14 @@ describe('SDK dsh launch resolution', () => {
     expect(resolveDshNodeLaunchFromManifests(pair.dshUrl, pair.clientUrl, 'file:///tsx-loader.mjs'))
       .toEqual({
         nodeArgs: ['--import', 'file:///tsx-loader.mjs', sourceBin],
+        sourceLoader: 'file:///tsx-loader.mjs',
         patches: [sourcePatch],
         environment: { TSX_TSCONFIG_PATH: sourceTsconfig },
       })
     expect(resolveDshNodeLaunchFromManifests(pair.dshUrl, pair.clientUrl))
       .toEqual({
         nodeArgs: ['--import', import.meta.resolve('tsx/esm'), sourceBin],
+        sourceLoader: import.meta.resolve('tsx/esm'),
         patches: [sourcePatch],
         environment: { TSX_TSCONFIG_PATH: sourceTsconfig },
       })

@@ -28,6 +28,8 @@ export const FORMAT_MESSAGE_FROM_SYSTEM = 0x00001000
 export const FORMAT_MESSAGE_IGNORE_INSERTS = 0x00000200
 /** Win32 code reporting a caller-provided buffer is too small. */
 export const ERROR_INSUFFICIENT_BUFFER = 122
+/** Win32 code reporting that a named kernel object already exists. */
+export const ERROR_ALREADY_EXISTS = 183
 /** Win32 code reporting that the other pipe end closed. */
 export const ERROR_BROKEN_PIPE = 109
 /** Win32 code reporting that a pipe has no remaining data. */

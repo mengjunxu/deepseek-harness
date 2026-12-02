@@ -179,7 +179,9 @@ SDK 补丁约束配置的 SDK 路由。原生执行器的请求和 Host 单独�
 
 使用 `setRelations` 设置同项目父任务和前置任务。父任务用于分组；所有前置任务都经人工验收后才能领取。操作者可用 `startRun` 的 `whenReady: true` 为当前需求授权一次全新隔离执行。等待期间可取消；修改需求或任务关系前先取消授权。失败、退回和恢复备份后重新执行均需新的操作者命令。
 
-通过 `stopRun` 传入选定的 Run ID 和当前任务版本。正常停止只请求该 Run 的 SDK 子进程关闭。停止未确认时，用 `recheckRunStop` 重新观察同一子进程和工具进程范围，无需发送信号，也可通过 `stopRun` 显式请求强制结束。任务详情显示租约仍占用的原因。Host 只有在观察到 runtime 退出且所属工具进程范围清空后才释放租约。在 macOS 上，SDK 在独立的 launchd 资源 coalition 中启动。发送输入前，Host 保存 coalition、launchd 任务、系统启动标识及其私有所有权锁。重启后的 Host 取得原锁后可重新观察已保存的进程范围。进程范围仍占用或证据不足时，目录继续锁定。进程范围退出后，Host 释放租约并调度下一条排队的 Run。
+通过 `stopRun` 传入选定的 Run ID 和当前任务版本。正常停止只请求该 Run 的 SDK 子进程关闭。停止未确认时，用 `recheckRunStop` 重新观察同一子进程和工具进程范围，无需发送信号，也可通过 `stopRun` 显式请求强制结束。任务详情显示租约仍占用的原因。进程范围仍占用或证据不足时，目录继续锁定。Host 确认 runtime 及其进程范围退出后，释放租约并调度下一条排队的 Run。
+
+在 macOS 上，Host 在发送输入前保存 launchd coalition、任务、系统启动标识及私有所有权锁，恢复时先取得原锁。在 Windows 上，Host 在启动 SDK 前保存本机 Job Object 标识。同一 Windows 安装上的 Host 重启后先核实退出凭据及 Job 已消失，再读取原 Session 并释放租约。参见 [SDK 进程范围](../../sdk/client/README.zh.md)。
 
 使用 `deliveryDetail` 查看原验收标准、验证证据和代码文件清单。工作目录仍与封存指纹匹配时，用 `deliveryDiff` 查看清单中的路径。Git 交付以 Run 固定的 commit 为基线，包含未被忽略的未跟踪文件。非 Git 交付可查看声明文件的当前内容。二进制文件及超过 `gitOutputMaxBytes` 的文件返回相应的显示状态。通过 `exportReviewPackage` 读取指定交付的验收覆盖摘要。带版本的 JSON 包含交付标识、封存指纹、原风险等级、各验收状态和文件变更类型的数量、项目检查结果，以及已报告问题和未完成项的数量。摘要省略项目文本、文件名、目录、Session 数据及凭据字段。下载只读取选定的交付，人工验收单独记录。
 
@@ -236,7 +238,7 @@ Run 的 领取该 Run 已确认输入的轮次结束后，Host 关闭 SDK 并等
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- Web profile 默认禁用调度。自动对账需要 macOS 图形登录，并且启动时已保存该 Run 的所有权证据。进程范围未核实时保留租约。
+- Web profile 默认禁用调度。自动进程范围对账需要在启动时保存归属证据，并在原 Windows 安装或 macOS 图形登录环境中执行。
 
 <a id="dev-note"></a>
 ### 开发备注

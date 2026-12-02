@@ -337,9 +337,19 @@ export function waitForProcessExit(api: Win32ProcessBindings, process: NativePtr
   }
 }
 
-function createKillOnCloseJob(api: Win32ProcessBindings): NativePtr {
-  const job = api.createJobObjectW(null, null)
+/**
+ * Create a Job which terminates its members when the final handle closes.
+ * @param api - active Win32 bindings.
+ * @param name - exclusive name used by process-scope observers, if supplied.
+ * @returns a non-inheritable owner handle.
+ */
+export function createKillOnCloseJob(api: Win32ProcessBindings, name: string | null = null): NativePtr {
+  const job = api.createJobObjectW(null, name)
   if (isNullPtr(job)) throwLastError(api, 'CreateJobObjectW')
+  if (name !== null && api.getLastError() === abi.ERROR_ALREADY_EXISTS) {
+    api.closeHandle(job)
+    throw new Error('Windows Job name already exists')
+  }
   const information = Buffer.alloc(abi.JOBOBJECT_EXTENDED_LIMIT_SIZE)
   information.writeUInt32LE(
     abi.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,

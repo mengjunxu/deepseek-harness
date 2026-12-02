@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 
+const hasNativeScope = process.platform === 'darwin' || process.platform === 'win32'
+
 it('reopens SQLite project, revision and queue history through the authenticated Web profile', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe], { timeout: 100_000 })
@@ -24,7 +26,7 @@ it('claims the queue through the Web Host and dispatches one accepted input to i
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--dispatch'], { timeout: 100_000 })
   expect(JSON.parse(stdout)).toEqual({
     sdkReceipt: true, receiptRecoveredFrom: 'replied', modelRequests: 1, queueCanceled: true,
-    stopRetainedLease: process.platform !== 'darwin', changedDirectorySkipped: true, committedEventObserved: true,
+    stopRetainedLease: !hasNativeScope, changedDirectorySkipped: true, committedEventObserved: true,
   })
 })
 
@@ -33,14 +35,14 @@ it('recovers a lost SDK acknowledgement from the real bound Session', async () =
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--lost-sdk-ack'], { timeout: 100_000 })
   expect(JSON.parse(stdout)).toEqual({
     sdkReceipt: true, receiptRecoveredFrom: 'session', modelRequests: 1, queueCanceled: true,
-    stopRetainedLease: process.platform !== 'darwin', changedDirectorySkipped: true, committedEventObserved: true,
+    stopRetainedLease: !hasNativeScope, changedDirectorySkipped: true, committedEventObserved: true,
   })
 })
 
-it('holds the claimed lease and sends no input when SDK permission activation fails', async () => {
+it('sends no input after SDK permission activation fails and releases only a verified scope', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--permission-failure'], { timeout: 100_000 })
-  expect(JSON.parse(stdout)).toEqual({ permissionBlockedInput: true, modelRequests: 0, leaseRetained: true })
+  expect(JSON.parse(stdout)).toEqual({ permissionBlockedInput: true, modelRequests: 0, leaseRetained: process.platform !== 'win32' })
 })
 
 it.skipIf(process.platform !== 'darwin')('reuses the configured OpenAI credential across browser Tasks and retries a rejected SDK Run', async () => {
@@ -142,6 +144,21 @@ it.skipIf(process.platform !== 'darwin')('recovers the original input acknowledg
     hostCrashed: true, detachedMemberHeldLease: true, oldInputReplayed: false, ranNextAfterScopeExit: true,
     recoveredMissingReceipt: true, fileAppends: 1,
   })
+})
+
+it.skipIf(process.platform !== 'win32')('waits for the Windows SDK Job and recovers a lost reply after a Web Host crash', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--windows-job-crash'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({ liveHostLeaseRetained: true, hostCrashed: true, processesExited: 2, watcherRecordedQuiescence: true,
+    recoveredMissingReceipt: true, nextRunFinished: true, duplicateInputs: 0 })
+})
+
+it.skipIf(process.platform !== 'win32').each([
+  ['legacy', 'absent'], ['foreign', 'different-installation'], ['missing-proof', 'missing-quiescence-receipt'],
+])('keeps the Windows Run lease when the %s evidence cannot verify the old Job', async (scenario, evidence) => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, `--windows-job-${scenario}`], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({ evidence, leaseRetained: true, queuedInputSent: false })
 })
 
 it.skipIf(process.platform !== 'darwin')('does not confuse old identical input with a new unknown attempt in a resumed Session', async () => {

@@ -15,4 +15,4 @@ Web 文件有 25 项沿用 macOS 条件。Windows 继续保留无法确认进程
 
 后续 P2-03、P2-06、P2-07 已完成本地验收，P2-04 完成重启后的 Session 回执核对。[最终构建与验证](evidence/final.json)记录 Windows Web 20 项、Host 与 Session 160 项，以及独立 WSL SDK 回放 4 项。最新 Web 整组复验通过。
 
-Windows 自动进程范围对账、G2 参考 Mac 性能、远程节点和人工验收后的私有业务备份跨设备复核仍待完成。共享架构、Memory 和流程无需更新。验收和变更保存在本地 Git。无关的 `.codely-cli/settings.json` 改动留在工作区。
+[Windows 自动进程范围对账](../dsh-p2-windows-process-scope/handoff.md)已有单独的构建和实机证据。G2 参考 Mac 性能、远程节点和人工验收后的私有业务备份跨设备复核仍待完成。验收和变更保存在本地 Git。

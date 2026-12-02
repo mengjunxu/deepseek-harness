@@ -112,7 +112,7 @@ export class RunStops {
   }
 
   /**
-   * Finish recovery after the cold Host verifies that the old macOS scope has exited.
+   * Finish recovery after the restarted Host verifies that the old process scope has exited.
    * @param owner - persisted Run and lease generation held by recovery.
    * @param evidence - independently confirmed exit of the persisted process scope.
    * @param outcome - ending found after the original input in stored Session data.
@@ -123,6 +123,9 @@ export class RunStops {
       if (outcome) await this.executions.beginFinalization(owner, outcome, true)
       const run = await this.executions.active(owner)
       if (run.control === 'finalizing' && run.receipt) await this.finishRun(owner, evidence)
+      else if (run.control === 'normal' && run.launchFailure && !run.inputAttemptedAt) {
+        await this.executions.exited(owner, evidence, 'failed', run.launchFailure)
+      }
       else await this.executions.exited(owner, evidence, 'interrupted', 'original Web Host exited')
     })
   }

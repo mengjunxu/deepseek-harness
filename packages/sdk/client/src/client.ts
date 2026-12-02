@@ -13,6 +13,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
+import { resolve } from 'node:path'
 import {
   JsonRpcLineTransport,
   JsonRpcResponseError,
@@ -25,6 +26,7 @@ import {
 import { disposeRuntimeProcess, exitsWithin } from './dispose.ts'
 import { resolveDshLaunch, type RuntimeProcessOptions } from './launch.ts'
 import { MacosSdkScope, type MacosProcessScopeIdentity } from './macos-scope.ts'
+import { WindowsSdkScope, type WindowsProcessScopeIdentity } from './windows-scope.ts'
 import type { HarnessClientOptions, HarnessNotification, NotificationFilter } from './types.ts'
 
 /** Retained stderr lines used to diagnose an unexpected runtime death. */
@@ -189,6 +191,7 @@ export class HarnessClient {
   readonly options: HarnessClientOptions
   private readonly runtime: RuntimeProcessOptions
   private readonly macosScope: MacosSdkScope | undefined
+  private readonly windowsScope: WindowsSdkScope | undefined
   private child: ChildProcess | undefined
   private transport: JsonRpcLineTransport | undefined
   private readonly stderrTail: string[] = []
@@ -209,6 +212,11 @@ export class HarnessClient {
       if (process.platform !== 'darwin') throw new Error('the SDK launchd process scope requires macOS')
       this.macosScope = new MacosSdkScope()
     }
+    if (options.processScope === 'windows-job') {
+      if (process.platform !== 'win32') throw new Error('the SDK Job process scope requires Windows')
+      if (!options.dshHome) throw new Error('the SDK Job process scope requires a private dshHome')
+      this.windowsScope = new WindowsSdkScope(resolve(options.dshHome))
+    }
   }
 
   /**
@@ -218,11 +226,12 @@ export class HarnessClient {
   start(): void {
     if (this.closeTask !== undefined) throw new TransportClosedError('DeepSeek Harness runtime client is closed')
     if (this.child !== undefined) return
-    const child = this.macosScope?.spawn(this.runtime) ?? spawn(this.runtime.command, this.runtime.args, {
-      cwd: this.runtime.cwd,
-      env: this.runtime.environment(),
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
+    const child = this.macosScope?.spawn(this.runtime) ?? this.windowsScope?.spawn(this.runtime)
+      ?? spawn(this.runtime.command, this.runtime.args, {
+        cwd: this.runtime.cwd,
+        env: this.runtime.environment(),
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
     this.child = child
     child.once('error', (error) => {
       this.spawnError = error
@@ -427,7 +436,16 @@ export class HarnessClient {
    * @returns empty after the bound kernel scope is quiescent, or unknown without a verified scope.
    */
   async waitForProcessScope(signal: AbortSignal): Promise<'empty' | 'occupied' | 'unknown'> {
-    return this.macosScope?.wait(signal) ?? 'unknown'
+    return this.macosScope?.wait(signal) ?? this.windowsScope?.wait(signal) ?? 'unknown'
+  }
+
+  /**
+   * Own the Windows Job before starting the runtime so its identity can be stored before launch.
+   * @returns the Windows Job identity for this client.
+   */
+  prepareWindowsProcessScope(): WindowsProcessScopeIdentity {
+    if (!this.windowsScope || this.closeTask) throw new Error('a Windows SDK Job cannot be prepared for this client')
+    return this.windowsScope.prepare()
   }
 
   /**
@@ -451,6 +469,14 @@ export class HarnessClient {
   }
 
   private async performClose(): Promise<void> {
+    try {
+      await this.closeRuntime()
+    } finally {
+      await this.windowsScope?.close(AbortSignal.timeout(this.runtime.disposeGraceMs ?? 3_000))
+    }
+  }
+
+  private async closeRuntime(): Promise<void> {
     const child = this.child
     if (child === undefined) return
     try {
@@ -460,10 +486,13 @@ export class HarnessClient {
       // for a runtime that cannot answer shutdown anymore.
       this.appendStderr([`shutdown request failed: ${errorMessage(error)}`])
     }
-    await disposeRuntimeProcess(child, {
-      disposeEofGraceMs: this.runtime.disposeEofGraceMs ?? 6_000,
-      disposeGraceMs: this.runtime.disposeGraceMs ?? 3_000,
-    })
+    const eofGrace = this.runtime.disposeEofGraceMs ?? 6_000
+    const forceGrace = this.runtime.disposeGraceMs ?? 3_000
+    if (this.windowsScope) {
+      child.stdin?.end()
+      if (!await exitsWithin(child, eofGrace) && child.connected) child.disconnect()
+    }
+    await disposeRuntimeProcess(child, { disposeEofGraceMs: this.windowsScope ? forceGrace : eofGrace, disposeGraceMs: forceGrace })
     if (this.macosScope) await this.macosScope.inspect(AbortSignal.timeout(this.runtime.disposeGraceMs ?? 3_000))
     this.transport?.close()
     this.failSubscriptions(this.closedError('DeepSeek Harness runtime closed'))

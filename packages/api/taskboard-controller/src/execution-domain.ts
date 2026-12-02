@@ -188,15 +188,17 @@ export const deliveryCodeSnapshot = z.strictObject({
   files: z.array(z.strictObject({ path: z.string().min(1), status: z.enum(['added', 'modified', 'deleted', 'untracked', 'declared']) })),
 })
 
-/** Persisted native scope and the file identity of its Host ownership lock. */
-export const runProcessScope = z.strictObject({
+/** Local native scope evidence saved by the launching Host. */
+export const runProcessScope = z.union([z.strictObject({
   identity: z.strictObject({
     kind: z.literal('macos-launchd'), bootId: z.uuid(),
     coalitionId: z.string().regex(/^[1-9][0-9]{0,19}$/),
     service: z.string().regex(/^gui\/\d+\/ai\.deepseek\.dsh\.sdk\.[a-f0-9-]{36}$/),
   }),
   lock: z.strictObject({ device: z.string().regex(/^\d+$/), inode: z.string().regex(/^[1-9]\d*$/) }),
-})
+}), z.strictObject({
+  identity: z.strictObject({ kind: z.literal('windows-job'), installation: digest, jobId: z.uuid() }),
+})])
 
 /** Evidence required to reconcile one active Run after its original Host exits. */
 export type RunProcessScope = z.output<typeof runProcessScope>

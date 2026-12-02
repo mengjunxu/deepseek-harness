@@ -16,7 +16,8 @@ export function apply(ctx, config) {
           dropped = true
           try {
             writeFileSync(config.marker, marker, { flag: 'wx' })
-            return true
+            if (config.pidFile) writeFileSync(config.pidFile, String(process.pid), { flag: 'wx' })
+            if (!config.keepReply) return true
           } catch (error) {
             if (error.code !== 'EEXIST') throw error
           }
