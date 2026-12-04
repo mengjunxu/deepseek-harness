@@ -7,11 +7,42 @@ import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
 
 type Checkpoint = NonNullable<SubagentResult['codelyCheckpoint']>
 type Agent = ClientConnection['agent']
-type History = { messages: Record<string, unknown>[]; digest: Checkpoint['digest'] }
+type History = { messages: Record<string, unknown>[]; tools: unknown[]; digest: Checkpoint['digest'] }
 type Read = { sessionId: string; update?: Record<string, unknown>; duplicate?: true }
 
-function record(value: unknown): value is Record<string, unknown> {
+/**
+ * Validate an object from Codely's decoded JSON.
+ * @param value - decoded wire or journal value.
+ * @returns whether named fields can be inspected.
+ */
+export function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** Terminal tool observations from the live ACP prompt. */
+export type CodelyTools = ReadonlyMap<string, 'completed' | 'failed'>
+
+type Message = { id: string; text: string }
+
+/** IDs and text of the live exchange confirmed by an exact history reopen. */
+export type CodelyMessageRange = { input: Message; replies: readonly Message[] }
+
+function identified(row: Record<string, unknown>): row is Record<string, unknown> & Message {
+  return typeof row.id === 'string' && row.id.length > 0 && typeof row.text === 'string'
+}
+
+function isToolSummary(row: Record<string, unknown>, tools: Map<string, number>): boolean {
+  const prefix = 'Tool calls:\n'
+  if (row.id !== undefined || typeof row.text !== 'string' || !row.text.startsWith(prefix)) return false
+  const lines = row.text.slice(prefix.length).trimEnd().split('\n')
+  const remaining = new Map<string, number>()
+  for (const line of lines) {
+    const available = remaining.get(line) ?? tools.get(line)
+    if (!available) return false
+    remaining.set(line, available - 1)
+  }
+  for (const [line, count] of remaining) tools.set(line, count)
+  return true
 }
 
 function hash(value: unknown): string {
@@ -61,7 +92,7 @@ export class CodelyHistory {
         throw new Error('Codely did not return the requested session history')
       }
       const digest = hash([this.cwd, sessionId, update.messages, update.feed, update.tools, update.tasks])
-      return { messages: update.messages, digest: brandString<Checkpoint['digest']>(digest) }
+      return { messages: update.messages, tools: update.tools, digest: brandString<Checkpoint['digest']>(digest) }
     } finally {
       delete this.pending
     }
@@ -87,20 +118,34 @@ export class CodelyHistory {
    * @param sessionId - native session receiving the prompt.
    * @param prompt - submitted text.
    * @param output - assistant text observed live.
-   * @returns provider-local session identity and history digest.
+   * @param liveTools - terminal tool calls observed during the prompt.
+   * @returns provider-local history receipt and message range when every text has an ID.
    */
-  async completed(agent: Agent, sessionId: string, prompt: readonly ContentBlock[], output: readonly ContentBlock[]): Promise<Checkpoint> {
-    const { messages, digest } = await this.read(agent, sessionId)
+  async completed(agent: Agent, sessionId: string, prompt: readonly ContentBlock[], output: readonly ContentBlock[],
+    liveTools: CodelyTools = new Map()): Promise<{ checkpoint: Checkpoint; range?: CodelyMessageRange }> {
+    const { messages, tools, digest } = await this.read(agent, sessionId)
     const prior = this.previous?.messages ?? []
     const [user, ...answers] = messages.slice(prior.length)
     const answer = output.map(block => block.type === 'text' ? block.text : '').join('')
+    const summaries = new Map<string, number>()
+    const unmatched = new Map(liveTools)
+    for (const tool of tools) {
+      if (!record(tool) || typeof tool.toolCallId !== 'string' || typeof tool.title !== 'string') continue
+      const status = unmatched.get(tool.toolCallId)
+      if (status && status === tool.status) {
+        const line = `- ${tool.title} (${status === 'completed' ? 'Success' : 'Error'})`
+        summaries.set(line, (summaries.get(line) ?? 0) + 1)
+        unmatched.delete(tool.toolCallId)
+      }
+    }
+    const replies = answers.filter(row => row.role === 'assistant' && row.type === 'text' && !isToolSummary(row, summaries))
     if (hash(messages.slice(0, prior.length)) !== hash(prior) || !user || user.role !== 'user' || user.type !== 'text'
       || prompt.length !== 1 || prompt[0]?.type !== 'text' || user.text !== prompt[0].text || !answer.trim()
       || answers.some(row => row.role === 'user') || answers.at(-1)?.role !== 'assistant'
-      || answers.some(row => row.role === 'assistant' && row.type === 'text' && typeof row.text !== 'string')
-      || answers.filter(row => row.role === 'assistant' && row.type === 'text').map(row => row.text).join('') !== answer) {
+      || replies.some(row => typeof row.text !== 'string') || replies.map(row => row.text).join('') !== answer) {
       throw new Error('Codely retained history does not contain the completed exchange')
     }
-    return { sessionId: brandString<Checkpoint['sessionId']>(sessionId), digest }
+    const checkpoint = { sessionId: brandString<Checkpoint['sessionId']>(sessionId), digest }
+    return { checkpoint, ...(identified(user) && replies.every(identified) && { range: { input: user, replies } }) }
   }
 }

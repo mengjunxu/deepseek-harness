@@ -274,7 +274,7 @@ export class TaskExecutions {
       if (executor !== 'codex' && executor !== 'codely') throw new Error('native activity requires a native Run')
       const codely = checkpoint && 'sessionId' in checkpoint ? checkpoint : undefined
       const codex = checkpoint && 'threadId' in checkpoint ? checkpoint : undefined
-      if (usage && !matchesNativeUsage(run.admission, usage)) throw new Error('native usage source does not match the Run')
+      if (usage && !matchesNativeUsage(run.admission, usage, codely)) throw new Error('native usage source does not match the Run')
       if (codely && !run.admission.authorization?.retainCodelyHistory) throw new Error('Codely history retention was not authorized')
       if (codex && !run.admission.authorization?.persistNativeThread) throw new Error('native thread retention was not authorized')
       if (checkpoint && run.admission.mode === 'resume') {

@@ -76,7 +76,13 @@ const handoffLine = interruptedSwitch ? 'handoff-' + randomUUID() : undefined
 const defaultPreference = process.argv.includes('--native-default')
 const missingPreference = process.argv.includes('--native-default-unavailable')
 const nativeSwitch = process.argv.includes('--native-switch')
-const nativeExecutor = defaultPreference || nativeSwitch || process.argv.includes('--native-codex') ? 'codex' : process.argv.includes('--native-codely') ? 'codely' : undefined
+const codelyMultiUsage = process.argv.includes('--codely-local-usage-multi')
+const codelyCrashUsage = process.argv.includes('--codely-local-usage-crash')
+const codelyLocalUsage = codelyMultiUsage ? 'multi'
+  : codelyCrashUsage ? 'crash'
+    : process.argv.includes('--codely-local-usage-logging') ? 'logging' : process.argv.includes('--codely-local-usage')
+const codelyUsageProbe = codelyLocalUsage || process.argv.includes('--codely-reported-usage')
+const nativeExecutor = defaultPreference || nativeSwitch || process.argv.includes('--native-codex') ? 'codex' : (codelyUsageProbe || process.argv.includes('--native-codely')) ? 'codely' : undefined
 const nativeFileAccess = process.argv.includes('--native-file-write') ? 'write' : process.argv.includes('--native-file-deny') ? 'deny' : undefined
 if (nativeFileAccess && !nativeExecutor) throw new Error('native file evidence requires a selected executor')
 const nativeFileWorkspace = nativeFileAccess ? Promise.withResolvers() : undefined
@@ -2788,7 +2794,7 @@ async function createProjectBaseline() {
     cwd: projectRoot, env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: globalConfig },
   })
   await git('init', '-b', 'main')
-  if (deliveryProbe || browserRunProbe || nativeFileAccess || interruptedSwitch) {
+  if (deliveryProbe || browserRunProbe || nativeFileAccess || interruptedSwitch || codelyMultiUsage) {
     await writeFile(join(projectRoot, 'notes.txt'), 'baseline\n')
     await git('add', 'notes.txt')
     if (browserRunProbe) {
@@ -2840,7 +2846,9 @@ try {
     if (nativeExecutor) {
       const { nativeFixture } = await import('./taskboard-native.mjs')
       native = await nativeFixture(nativeExecutor, root, installedCliIndex !== -1, {
-        fileAccess: interruptedSwitch ? 'write' : nativeFileAccess, workspace: interruptedSwitch ? projectRoot : nativeFileWorkspace?.promise,
+        reportUsage: codelyUsageProbe, recordLocalUsage: codelyLocalUsage,
+        fileAccess: interruptedSwitch ? 'write' : nativeFileAccess,
+        workspace: interruptedSwitch || codelyMultiUsage ? projectRoot : nativeFileWorkspace?.promise,
         line: handoffLine, holdFileResult: interruptedSwitch,
       })
       if (nativeSwitch || interruptedSwitch || defaultPreference) {
@@ -2973,6 +2981,108 @@ try {
     console.log(JSON.stringify(await verifyInterruptedSwitch()))
   } else if (nativeSwitch) {
     console.log(JSON.stringify(await verifyNativeSwitch()))
+  } else if (codelyUsageProbe) {
+    const { queueNativeRun, verifyCodelyRunUsage } = await import('./taskboard-browser.mjs')
+    await queueNativeRun(server.url, server.cookie, await realpath(projectRoot), 'Codely')
+    const [project] = await server.rpc('listProjects', {})
+    const [task] = await server.rpc('listTasks', { projectId: project.id, includeArchived: false })
+    const run = await pollRun(server.rpc, project.id, task.id, row => ['finished', 'failed', 'interrupted'].includes(row.state))
+    assert.equal(run.authorization.executor, 'codely')
+    if (codelyCrashUsage) {
+      const evidence = await native.usageEvidence()
+      assert.equal(run.state, 'failed')
+      assert.equal(evidence.model.length, 1)
+      assert.ok(evidence.acp.some(row => row.event === 'process_killed' && row.signal === 'SIGKILL'))
+      assert.ok(!evidence.acp.some(row => row.event === 'prompt_response' || row.event === 'replace_history'))
+      assert.equal(run.codelyCheckpoint, undefined)
+      assert.equal(run.nativeUsage, undefined)
+      const label = await verifyCodelyRunUsage(server.url, server.cookie, undefined)
+      console.log(JSON.stringify({ ...evidence, workbench: { state: run.state, nativeUsage: null, label } }))
+    } else if (codelyLocalUsage) {
+      assert.equal(run.state, 'finished', JSON.stringify(run.endReason))
+      const { hashEvidence, inspectCodelyHistory } = await import('./taskboard-codely-usage-history.mjs')
+      const { nativeSession } = await import('./taskboard-native.mjs')
+      const pick = row => ({ runId: row.runId, previousRun: row.previousRun, receipt: row.receipt,
+        sdkSessionId: row.sessionId, codelyCheckpoint: row.codelyCheckpoint, nativeUsage: row.nativeUsage ?? null })
+      assert.ok(run.codelyCheckpoint)
+      const firstLabel = await verifyCodelyRunUsage(server.url, server.cookie, run.nativeUsage)
+      const first = await inspectCodelyHistory(join(root, 'codely-home'), run.codelyCheckpoint.sessionId, run.workspace)
+      await server.stop()
+      server = await boot(true)
+      const restored = await pollRun(server.rpc, project.id, task.id, row => row.runId === run.runId)
+      assert.deepEqual(restored.nativeUsage, run.nativeUsage)
+      const { returnAndStartNativeRun } = await import('./taskboard-browser.mjs')
+      await returnAndStartNativeRun(server.url, server.cookie, 'Codely', 'Review the next Codely usage sample.', undefined, false)
+      const next = await pollRun(server.rpc, project.id, task.id, row => row.runId !== run.runId && ['finished', 'failed', 'interrupted'].includes(row.state))
+      assert.equal(next.state, 'finished', JSON.stringify(next.endReason))
+      assert.equal(next.previousRun, run.runId)
+      assert.equal(next.codelyCheckpoint?.sessionId, run.codelyCheckpoint.sessionId)
+      assert.notEqual(next.codelyCheckpoint?.digest, run.codelyCheckpoint.digest)
+      const nextLabel = await verifyCodelyRunUsage(server.url, server.cookie, next.nativeUsage)
+      const second = await inspectCodelyHistory(join(root, 'codely-home'), run.codelyCheckpoint.sessionId, next.workspace)
+      const evidence = await native.usageEvidence()
+      assert.equal(evidence.model.length, codelyMultiUsage ? 3 : 2)
+      assert.equal(modelRequests.length, 0)
+      assert.deepEqual(second.messages.filter(message => message.seq <= first.lastSeq), first.messages)
+      const prompts = evidence.acp.filter(row => row.event === 'prompt_start')
+      const links = await nativeSession(root, run.sessionId, events => [run, next].map((row, index) => {
+        const input = events.flatMap(event => event.type === 'agent/inbox/spliced' ? event.data.inserted : [])
+          .find(message => message.id === row.receipt)
+        assert.ok(input)
+        const text = input.content.find(part => part.type === 'text')
+        assert.ok(text)
+        const inputHash = hashEvidence(text.text)
+        assert.equal(inputHash, prompts[index].inputHash)
+        assert.equal(row.codelyCheckpoint.sessionId, prompts[index].sessionId)
+        const replay = evidence.acp.find(event => event.event === 'replace_history' && event.digest === row.codelyCheckpoint.digest)
+        assert.ok(replay)
+        const user = replay.messages.findLast(message => message.role === 'user')
+        const reply = replay.messages.at(-1)
+        assert.equal(user?.textHash, inputHash)
+        assert.equal(reply?.role, 'assistant')
+        const journal = index === 0 ? first : second
+        const storedUser = journal.messages.find(message => message.id === user.id)
+        const storedReply = journal.messages.find(message => message.id === reply.id)
+        assert.ok(storedUser && storedReply && storedUser.seq < storedReply.seq)
+        assert.equal(storedUser.contentHash, inputHash)
+        assert.equal(storedReply.contentHash, reply.textHash)
+        const writes = journal.messages.filter(message => message.seq > storedUser.seq && message.seq <= storedReply.seq && message.tokens)
+        const usageRows = [...new Map(writes.map(message => [message.id, message])).values()]
+        if (codelyMultiUsage && index === 0) {
+          assert.ok(writes.length > usageRows.length)
+          const toolId = evidence.acp.find(event => event.event === 'tool_call')?.toolCallId
+          assert.ok(toolId && usageRows.some(message => message.toolCalls?.some(tool => tool.id === toolId)))
+          assert.equal(row.nativeActivity.completed, 1)
+        }
+        assert.deepEqual(row.nativeUsage, usageRows.reduce((totals, { tokens }) => ({
+          source: 'codely-journal', inputTokens: totals.inputTokens + tokens.input, outputTokens: totals.outputTokens + tokens.output,
+          totalTokens: totals.totalTokens + tokens.total,
+        }), { source: 'codely-journal', inputTokens: 0, outputTokens: 0, totalTokens: 0 }))
+        return { inputHash, checkpointMatchesAcpHistory: true, nativeUserId: user.id, nativeReplyId: reply.id,
+          firstSeq: storedUser.seq, lastSeq: storedReply.seq,
+          usageRows: usageRows.map(message => ({ id: message.id, seq: message.seq, tokens: message.tokens })) }
+
+      }))
+      const measured = links.flatMap(link => link.usageRows.map(({ tokens }) => ({
+        prompt_tokens: tokens.input, completion_tokens: tokens.output, total_tokens: tokens.total,
+      })))
+      assert.deepEqual(measured, evidence.model.map(row => row.usage))
+      console.log(JSON.stringify({ ...evidence, workbench: [pick(run), pick(next)], labels: [firstLabel, nextLabel], local: [first, second], links }))
+    } else {
+      assert.equal(run.state, 'finished', JSON.stringify(run.endReason))
+      const evidence = await native.usageEvidence()
+      assert.equal(evidence.model.length, 1)
+      assert.equal(evidence.model[0].stream, true)
+      const responses = evidence.acp.filter(row => row.event === 'prompt_response')
+      assert.equal(responses.length, 1)
+      assert.equal(responses[0].stopReason, 'end_turn')
+      const usage = evidence.model[0].usage
+      assert.deepEqual(run.nativeUsage, { source: 'codely-journal', inputTokens: usage.prompt_tokens,
+        outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens })
+      const shown = await verifyCodelyRunUsage(server.url, server.cookie, run.nativeUsage)
+      assert.equal(modelRequests.length, 0)
+      console.log(JSON.stringify({ ...evidence, workbench: { runUsage: run.nativeUsage ?? null, label: shown } }))
+    }
   } else if (nativeFileAccess && nativeExecutor) {
     const projectId = randomUUID(), taskId = randomUUID()
     const ids = { projectId, taskId }

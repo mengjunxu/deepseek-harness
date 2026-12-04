@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PassThrough, type Readable } from 'node:stream'
@@ -1131,6 +1134,111 @@ describe('dsh-subagent-acp', () => {
         for (const child of children) expect(await child.waitForExit()).toBe(true)
       } finally { await run.dispose() }
     } finally { rmSync(tmp, { recursive: true, force: true }) }
+  })
+
+  it.each(['verified journal', 'missing journal', 'missing ACP message IDs'])('completes retained Codely exchange with %s', async (scenario) => {
+    const tmp = mkdtempSync(join(tmpdir(), 'acp-retained-'))
+    const sessionId = 'dd377fc3-2c37-4c99-aad3-1e078668b63c'
+    const prompt = request()
+    const calls = ['execute', 'edit', 'delete', 'move', 'read', 'other'].map(id => ({ id, status: 'success' }))
+    const messages = [{ role: 'user', type: 'text', text: 'p' }, { role: 'assistant', type: 'text', text: 'done' }]
+      .map((row, index) => scenario === 'missing ACP message IDs' ? row : { ...row, id: ['input', 'reply'][index] })
+    const history = { sessionUpdate: 'replace_history', messages, feed: ['exchange'], tools: [], tasks: [] }
+    try {
+      if (scenario !== 'missing journal') {
+        const projectHash = createHash('sha256').update(tmp).digest('hex')
+        const directory = join(tmp, '.codely-cli', 'tmp', projectHash, 'chats')
+        const records = [
+          { t: 'header', v: 1, durableSessionId: sessionId, projectHash },
+          { t: 'put', msg: { id: 'input', type: 'user', content: 'p' } },
+          { t: 'put', msg: { id: 'reply', type: 'gemini', content: 'done', toolCalls: calls, tokens: { input: 4, output: 5, total: 9 } } },
+        ]
+        mkdirSync(directory, { recursive: true })
+        writeFileSync(join(directory, `${sessionId}.jsonl`), records.map((row, seq) => JSON.stringify({ seq, ...row })).join('\n') + '\n')
+      }
+      const run = await startAcpRun({ ...prompt, codelyHistory: 'retain' }, {
+        command: process.execPath, args: [mockServer], cwd: tmp, permission: 'reject', spawn: spawnSubprocess,
+        env: { HOME: tmp, USERPROFILE: tmp, MOCK_SESSION_ID: sessionId, MOCK_TEXT: 'done', MOCK_TOOL_ACTIVITY: '1',
+          MOCK_CODELY_HISTORY: JSON.stringify(history) },
+        disposeEofGraceMs: DEFAULT_DISPOSE_EOF_GRACE_MS, disposeGraceMs: DEFAULT_DISPOSE_GRACE_MS,
+      })
+      try {
+        const result = await run.result
+        expect(result).toMatchObject({ stopReason: 'completed', codelyCheckpoint: { sessionId } })
+        expect(result.nativeUsage).toEqual(scenario === 'verified journal'
+          ? { source: 'codely-journal', inputTokens: 4, outputTokens: 5, totalTokens: 9 } : undefined)
+      } finally { await run.dispose() }
+    } finally { rmSync(tmp, { recursive: true, force: true }) }
+  })
+
+  it('omits cumulative ACP usage for a verified continuation without journal counters', async () => {
+    const cwd = realpathSync(process.cwd())
+    const sessionId = '70287768-30a8-4ffb-92bc-35599bc2be1a'
+    const before = [{ role: 'user', type: 'text', text: 'earlier', id: 'old-input' },
+      { role: 'assistant', type: 'text', text: 'earlier answer', id: 'old-reply' }]
+    const messages = [...before, { role: 'user', type: 'text', text: 'p', id: 'input' },
+      { role: 'assistant', type: 'text', text: 'done', id: 'reply' }]
+    const history = { sessionUpdate: 'replace_history', messages, feed: ['exchange'], tools: [], tasks: [] }
+    const prior = { ...history, messages: before, feed: ['previous'] }
+    type Checkpoint = NonNullable<SubagentResult['codelyCheckpoint']>
+    const checkpoint: Checkpoint = { sessionId: brandString<Checkpoint['sessionId']>(sessionId),
+      digest: brandString<Checkpoint['digest']>(createHash('sha256')
+        .update(JSON.stringify([cwd, sessionId, before, prior.feed, prior.tools, prior.tasks])).digest('hex')) }
+    let launches = 0
+    const run = await startAcpRun({ ...request(), codelyHistory: checkpoint }, {
+      command: process.execPath, args: [mockServer], cwd, permission: 'reject',
+      env: { HOME: '', USERPROFILE: '', MOCK_SESSION_ID: sessionId, MOCK_TEXT: 'done', MOCK_USAGE: '1' },
+      disposeEofGraceMs: DEFAULT_DISPOSE_EOF_GRACE_MS, disposeGraceMs: DEFAULT_DISPOSE_GRACE_MS,
+      spawn: spec => spawnSubprocess({
+        ...spec, env: { ...spec.env, MOCK_CODELY_HISTORY: JSON.stringify(launches++ === 0 ? prior : history) },
+      }),
+    })
+    try {
+      const result = await run.result
+      expect(result).toMatchObject({ stopReason: 'completed', codelyCheckpoint: { sessionId } })
+      expect(result.codelyCheckpoint?.digest).not.toBe(checkpoint.digest)
+      expect(result.nativeUsage).toBeUndefined()
+    } finally { await run.dispose() }
+  })
+
+  it.each(['cancel during writer flush', 'verifier missing stdout'])('leaves Codely usage absent when %s', async (scenario) => {
+    const controller = new AbortController()
+    let launches = 0
+    const run = await startAcpRun({ ...request('p', controller.signal), codelyHistory: 'retain' }, {
+      command: process.execPath, args: [mockServer], cwd: process.cwd(), permission: 'reject', env: {},
+      disposeEofGraceMs: DEFAULT_DISPOSE_EOF_GRACE_MS, disposeGraceMs: DEFAULT_DISPOSE_GRACE_MS,
+      spawn(spec) {
+        const child = spawnSubprocess(spec)
+        const verifier = launches++ !== 0
+        return { ...child, stdout: verifier ? undefined : child.stdout,
+          async waitForExit(signal) {
+            const exited = await child.waitForExit(signal)
+            if (exited && scenario === 'cancel during writer flush') controller.abort()
+            return exited
+          },
+        }
+      },
+    })
+    try {
+      const result = await run.result
+      expect(result.stopReason).toBe(scenario === 'cancel during writer flush' ? 'aborted' : 'error')
+      expect(result.codelyCheckpoint).toBeUndefined()
+      expect(result.nativeUsage).toBeUndefined()
+      expect(launches).toBe(scenario === 'cancel during writer flush' ? 1 : 2)
+    } finally { await run.dispose() }
+  })
+
+  it.each([
+    { label: 'empty prompt', prompt: [] },
+    { label: 'non-text prompt', prompt: [{ type: 'reasoning', text: 'thought' }] },
+    { label: 'blank text', prompt: [{ type: 'text', text: '   ' }] },
+  ] as const)('rejects $label before starting a retained Codely session', async ({ prompt }) => {
+    const spawn = vi.fn(spawnSubprocess)
+    await expect(startAcpRun({ ...request(), prompt: [...prompt], codelyHistory: 'retain' }, {
+      command: process.execPath, args: [mockServer], cwd: process.cwd(), permission: 'reject', env: {}, spawn,
+      disposeEofGraceMs: DEFAULT_DISPOSE_EOF_GRACE_MS, disposeGraceMs: DEFAULT_DISPOSE_GRACE_MS,
+    })).rejects.toThrow('requires one nonempty text prompt')
+    expect(spawn).not.toHaveBeenCalled()
   })
 
   it('rejects after cleanup when the signal aborts during newSession', async ({ task }) => {

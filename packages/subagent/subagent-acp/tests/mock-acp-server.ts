@@ -38,6 +38,8 @@
  *                        it releases the response without a timing assumption.
  * - `MOCK_MISSING_SESSION_ID` — if `1`, return a malformed empty `session/new`
  *                        response to exercise startup rollback.
+ * - `MOCK_CODELY_HISTORY` — a JSON history update sent when a client requests
+ *                        a Codely session reopen.
  * - `MOCK_FLUSH_ON_EOF` — if set, on stdin EOF the agent takes an async beat
  *                         (MOCK_FLUSH_DELAY_MS, default 150) simulating the real
  *                         acp-agent's EOF-driven quiesce+flush, then touches this
@@ -136,7 +138,13 @@ function makeAgent() {
         while (!existsSync(NEWSESSION_GATE.go)) await new Promise(r => setTimeout(r, 10))
       }
       if (process.env.MOCK_MISSING_SESSION_ID === '1') return {} as NewSessionResponse
-      return { sessionId: process.env.MOCK_SESSION_ID ?? randomUUID() }
+      const sessionId = process.env.MOCK_SESSION_ID ?? randomUUID()
+      const history = process.env.MOCK_CODELY_HISTORY
+      if (params._meta?.codely && history) {
+        const update: unknown = JSON.parse(history)
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: methods.client.session.update, params: { sessionId, update } }) + '\n')
+      }
+      return { sessionId }
     },
     authenticate(_params: AuthenticateRequest): Promise<void> {
       // No auth methods advertised; nothing to do.

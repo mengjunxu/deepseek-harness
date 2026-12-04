@@ -221,7 +221,7 @@ export function queueNativeRun(url, cookie, directory, executor, material) {
 }
 
 /** Return a delivery and authorize the same native conversation or a fresh Run on the selected executor. */
-export function returnAndStartNativeRun(url, cookie, executor, feedback, switchFrom) {
+export function returnAndStartNativeRun(url, cookie, executor, feedback, switchFrom, includeNotice = !switchFrom) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: 'Browser fixture', exact: true }).click()
     await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: 'Native delivery task' }).click()
@@ -251,7 +251,7 @@ export function returnAndStartNativeRun(url, cookie, executor, feedback, switchF
     }
     await start.getByRole('button', { name: 'Queue run' }).click()
     await start.waitFor({ state: 'detached' })
-  }, !switchFrom)
+  }, includeNotice)
 }
 
 /** Stop the active native Run and wait for the task to move to Blocked. */
@@ -380,6 +380,22 @@ export function inspectNativeResubmission(url, cookie, deliveryName = /Revised n
       await board.getByRole('region', { name: 'Done', exact: true }).getByRole('button', { name: 'Native delivery task' }).waitFor()
     }
   }, freshHost)
+}
+
+/** Inspect Codely usage shown for the real native Run. */
+export function verifyCodelyRunUsage(url, cookie, usage) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    const title = 'Native delivery task'
+    await board.getByRole('button', { name: title, exact: true }).click()
+    const detail = board.getByRole('complementary', { name: title })
+    const history = detail.locator('details').filter({ has: page.getByText('Native tool activity', { exact: true }) }).first()
+    await history.locator('summary').click()
+    const tokens = history.locator('dt:text-is("Tokens") + dd')
+    const expected = usage ? [usage.inputTokens + ' input', usage.outputTokens + ' output', usage.totalTokens + ' total'].join(' · ') : 'Unknown'
+    await expect(tokens).toHaveText(expected)
+    if (usage?.source === 'codely-journal') await expect(history.getByText('Codely session journal', { exact: true })).toBeVisible()
+    return tokens.textContent()
+  }, false)
 }
 
 /** Inspect the native submission’s file inventory and patch without recording a decision. */

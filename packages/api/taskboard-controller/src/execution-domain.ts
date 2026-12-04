@@ -245,7 +245,7 @@ export const nativeCheckpoint = z.strictObject({
 /** A retained native turn carries its completion receipt alongside tool counts. */
 export const retainedNativeActivity = z.strictObject({ counts: nativeActivity, nativeCheckpoint })
 
-const nativeUsage = nativeTokenTotals.strict().extend({ source: z.enum(['codex-thread-delta', 'acp-prompt']) })
+const nativeUsage = nativeTokenTotals.strict().extend({ source: z.enum(['codex-thread-delta', 'acp-prompt', 'codely-journal']) })
 
 /** SDK activity payloads from unretained, Codex and Codely Runs. */
 export const nativeActivityReport = z.union([
@@ -263,11 +263,14 @@ export const nativeActivityReport = z.union([
  * Check that the usage source is valid for a Run's authorized executor and continuation mode.
  * @param run - persisted Run admission.
  * @param usage - validated external executor counters.
+ * @param checkpoint - verified Codely history receipt, when available.
  * @returns whether the Run can carry the usage report.
  */
-export function matchesNativeUsage(run: Pick<z.output<typeof admission>, 'authorization' | 'mode'>, usage: NativeTokenUsage): boolean {
-  return usage.source === 'codex-thread-delta' ? run.authorization?.executor === 'codex'
-    : run.authorization?.executor === 'codely' && run.mode === 'fresh'
+export function matchesNativeUsage(run: Pick<z.output<typeof admission>, 'authorization' | 'mode'>, usage: NativeTokenUsage,
+  checkpoint?: z.output<typeof codelyCheckpoint>): boolean {
+  if (usage.source === 'codex-thread-delta') return run.authorization?.executor === 'codex'
+  if (run.authorization?.executor !== 'codely') return false
+  return usage.source === 'acp-prompt' ? run.mode === 'fresh' : !!checkpoint && run.authorization.retainCodelyHistory === true
 }
 
 /** Provider-neutral SDK error codes included in Taskboard history. */
@@ -318,7 +321,7 @@ export const runRecord = z.discriminatedUnion('state', [claimedRun, unclaimedRun
   const executor = run.admission.authorization?.executor
   return !run.nativeActivity || (run.generation !== null && (executor === 'codex' || executor === 'codely'))
 }, 'invalid native activity owner').refine(run => !run.nativeUsage
-  || (!!run.nativeActivity && matchesNativeUsage(run.admission, run.nativeUsage)),
+  || (!!run.nativeActivity && matchesNativeUsage(run.admission, run.nativeUsage, run.codelyCheckpoint)),
 'invalid native usage owner').refine(run => !run.nativeCheckpoint || (run.generation !== null && run.nativeActivity !== undefined
   && run.admission.authorization?.persistNativeThread === true), 'invalid native checkpoint owner')
   .refine(run => !run.codelyCheckpoint || (run.generation !== null && run.nativeActivity !== undefined

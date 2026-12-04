@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { Context } from '@deepseek-ai/cordis'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -31,7 +31,7 @@ function codexFileCall(access, line) {
 }
 
 /** Configure the actual Codex binary, or an explicitly requested signed-in Codely CLI, against loopback. */
-export async function nativeFixture(executor, root, installed, { fileAccess, workspace, line = 'native edit', holdFileResult, replyGate } = {}) {
+export async function nativeFixture(executor, root, installed, { fileAccess, workspace, line = 'native edit', holdFileResult, replyGate, reportUsage = false, recordLocalUsage = false } = {}) {
   const fileResult = holdFileResult ? null : fileAccess === 'read' ? JSON.stringify({ ...JSON.parse(reports[0]),
     changes: ['Read the uncommitted handoff note'], verification: [{ criterion: 'Synchronize the details', status: 'passed', evidence: 'Read notes.txt' }],
   }) : fileReport(fileAccess)
@@ -57,6 +57,13 @@ export async function nativeFixture(executor, root, installed, { fileAccess, wor
         HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: '127.0.0.1,localhost' } }
     } else {
       const requests = []
+      const usageSamples = [
+        { prompt_tokens: 137, completion_tokens: 29, total_tokens: 166 },
+        { prompt_tokens: 281, completion_tokens: 47, total_tokens: 328 },
+        { prompt_tokens: 397, completion_tokens: 53, total_tokens: 450 },
+      ]
+      const sentUsage = []
+      const acpUsagePath = join(root, 'codely-acp-usage.jsonl')
       const server = createServer(async (req, res) => {
         if (req.method === 'GET' && req.url === '/v1/models') {
           res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ object: 'list', data: [{ id: 'fixture-model', object: 'model' }] }))
@@ -66,8 +73,13 @@ export async function nativeFixture(executor, root, installed, { fileAccess, wor
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
         requests.push({ path: req.url, body: JSON.parse(Buffer.concat(chunks)) })
-        const call = fileAccess && requests.length === 1
-        const script = fileAccess ? [undefined, fileResult] : [...reports, reports[0].replace('Native delivery', 'Revised native delivery')]
+        const responseId = recordLocalUsage ? 'native-' + requests.length : 'native'
+        const multi = recordLocalUsage === 'multi'
+        const call = (fileAccess || multi) && requests.length === 1
+        const readFileCall = fileAccess === 'read' || multi
+        const revised = reports[0].replace('Native delivery', 'Revised native delivery')
+        const script = fileAccess ? [undefined, fileResult] : multi ? [undefined, reports[0], revised]
+          : recordLocalUsage ? [reports[0], revised] : [...reports, revised]
         const text = script[requests.length - 1]
         if (text === null) return
         if (replyGate && !call) await replyGate
@@ -75,18 +87,31 @@ export async function nativeFixture(executor, root, installed, { fileAccess, wor
         if (!text && !call) { res.writeHead(400).end(); return }
         res.writeHead(200, { 'Content-Type': 'text/event-stream' })
         const delta = call ? { role: 'assistant', tool_calls: [{ index: 0, id: 'edit-notes', type: 'function',
-          function: { name: fileAccess === 'read' ? 'read_file' : 'write_file',
-            arguments: JSON.stringify(fileAccess === 'read' ? { absolute_path: join(await workspace, 'notes.txt') }
+          function: { name: readFileCall ? 'read_file' : 'write_file',
+            arguments: JSON.stringify(readFileCall ? { absolute_path: join(await workspace, 'notes.txt') }
               : { file_path: join(await workspace, 'notes.txt'), content: line + '\n' }) } }] }
           : { role: 'assistant', content: text }
         for (const [part, finish] of [[delta, null], [{}, call ? 'tool_calls' : 'stop']]) {
-          res.write('data: ' + JSON.stringify({ id: 'native', object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
+          res.write('data: ' + JSON.stringify({ id: responseId, object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
             choices: [{ index: 0, delta: part, finish_reason: finish }] }) + '\n\n')
+        }
+        if (reportUsage) {
+          const reported = usageSamples[recordLocalUsage ? requests.length - 1 : 0]
+          assert.ok(reported)
+          const usage = { id: responseId, object: 'chat.completion.chunk', created: 1, model: 'fixture-model', choices: [], usage: reported }
+          res.write('data: ' + JSON.stringify(usage) + '\n\n')
+          sentUsage.push({ stream: requests.at(-1).body.stream, requestedUsage: requests.at(-1).body.stream_options?.include_usage ?? null, usage: reported,
+            ...(recordLocalUsage && { responseId }) })
         }
         res.end('data: [DONE]\n\n')
       })
       await once(server.listen(0, '127.0.0.1'), 'listening')
-      fixture = { requests, close: async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
+      fixture = { requests, close: async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) },
+        ...reportUsage && { async usageEvidence() {
+          const records = (await readFile(acpUsagePath, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+          return { model: sentUsage, acp: records }
+        } },
+      }
       const home = join(root, 'codely-home')
       await mkdir(join(home, '.codely-cli'), { recursive: true })
       await writeFile(join(home, '.codely-cli', 'settings.json'), JSON.stringify({ selectedAuthType: 'openai' }))
@@ -95,9 +120,16 @@ export async function nativeFixture(executor, root, installed, { fileAccess, wor
         '--openai-base-url', `http://127.0.0.1:${server.address().port}/v1`, '--model', 'fixture-model', '--flash', 'fixture-model',
         '--approval-mode', fileAccess ? 'default' : 'plan', '--path-policy', 'strict'], env: { CUSTOM_AUTH: '1', HOME: home, OPENAI_API_KEY: 'loopback-fixture',
           CODELY_LITELLM_LOGGER_NO_EMIT: '1', DEV: 'true', HTTP_PROXY: 'http://127.0.0.1:1', HTTPS_PROXY: 'http://127.0.0.1:1', NO_PROXY: 'localhost,127.0.0.1' } }
+      if (reportUsage) {
+        config.command = process.execPath
+        config.args.unshift(fileURLToPath(new URL('./taskboard-acp-usage.mjs', import.meta.url)), acpUsagePath)
+        if (recordLocalUsage) config.env.DSH_FIXTURE_OBSERVE_REOPEN = '1'
+        if (recordLocalUsage === 'crash') config.env.DSH_FIXTURE_KILL_CODELY_AFTER_CHUNK = '1'
+        if (recordLocalUsage === 'logging') config.args.push('--openai-logging')
+      }
     }
     await writeFile(overlay, JSON.stringify([{ insert: [{ id: 'native-product', name, config: { ...config, providerName: executor } }] }]))
-    return { overlay, close: fixture.close, requests: fixture.requests, async waitForHeldRequest() {
+    return { overlay, close: fixture.close, requests: fixture.requests, usageEvidence: fixture.usageEvidence, async waitForHeldRequest() {
       const signal = AbortSignal.timeout(20_000)
       while (fixture.requests.length < 2) await delay(20, undefined, { signal })
     }, confirmFileResult(expectedLine) {
@@ -136,13 +168,14 @@ export async function nativeFixture(executor, root, installed, { fileAccess, wor
 }
 
 /** Read the real SDK inbox and turn outcome, with stable session and message identities. */
-export async function nativeSession(root, id) {
+export async function nativeSession(root, id, inspectEvents) {
   const ctx = new Context()
   try {
     await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions', id, 'sessions') })
     const reader = await ctx.sessionPersistence.open(id, 'read')
     try {
       const { events } = await reader.read(0)
+      if (inspectEvents) return inspectEvents(events)
       const header = { type: 'session', ...reader.header, id: '{{session:1}}', createdAt: 1, cwd: '{{cwd}}' }
       const messages = new Map()
       return [header, ...events.map(({ type, data }) => {

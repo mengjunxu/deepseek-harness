@@ -74,8 +74,9 @@ function TaskBudgets({ task, resumeRun, sdk, read, t }: {
 }
 
 function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
-  if (!run.nativeActivity) return null
-  const kinds = Object.keys(run.nativeActivity) as (keyof NonNullable<TaskRunSummary['nativeActivity']>)[]
+  if (!run.nativeActivity && !(run.authorization?.executor === 'codely'
+    && (run.state === 'finished' || run.state === 'failed' || run.state === 'interrupted'))) return null
+  const kinds = Object.keys(run.nativeActivity ?? {}) as (keyof NonNullable<TaskRunSummary['nativeActivity']>)[]
   return <details className={css.history}>
     <summary>{t('native.heading')}</summary>
     <dl className={css.facts}>
@@ -97,7 +98,7 @@ function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
     </dl>}
     {kinds.length ? <dl className={css.facts}>{kinds.map(kind =>
       <Fragment key={kind}><dt>{t(`native.${kind}`)}</dt><dd>{run.nativeActivity?.[kind]}</dd></Fragment>)}</dl>
-      : <p>{t('native.empty')}</p>}
+      : run.nativeActivity && <p>{t('native.empty')}</p>}
   </details>
 }
 

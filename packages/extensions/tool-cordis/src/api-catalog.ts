@@ -6381,7 +6381,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NativeTokenUsage',
-    declaration: 'export interface NativeTokenUsage {\n    readonly source: \'codex-thread-delta\' | \'acp-prompt\';\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly totalTokens: number;\n}',
+    declaration: 'export interface NativeTokenUsage {\n    readonly source: \'codex-thread-delta\' | \'acp-prompt\' | \'codely-journal\';\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly totalTokens: number;\n}',
   },
   {
     name: 'NotFutureError',

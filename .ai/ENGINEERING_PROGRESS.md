@@ -1,6 +1,18 @@
-# DSH ChatGPT 集成工程进度总结（截至 2026-12-04）
+# DSH ChatGPT 集成工程进度总结（截至 2026-12-05）
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
+
+## 2026-12-05 工作台读取 Codely Run 用量
+
+授权保存在设备上的 Codely 对话后，工作台可显示从核对过的本地会话日志取得的每个 Run 的输入、输出和总 Token 数。适配器通过 ACP 核对会话和消息范围，按消息 ID 使用最后一次写入。macOS 回环验收覆盖 Web Host 重启后的续接、工具调用重复写入和 Codely 异常退出。证据不足时显示未知。[实现与验收](tasks/dsh-taskboard-codely-usage-ledger/handoff.md)。
+
+## 2026-12-05 Codely 本地日志用量
+
+同一 Codely 会话的两次普通 Run 通过工作台回执、ACP 历史消息 ID 和本地日志位置准确区分，用量分别为 166 和 328 Token。工具调用样本存在重复消息写入，且当前历史核对未获得检查点。[归属验收](tasks/dsh-taskboard-codely-local-usage/handoff.md)。
+
+## 2026-12-05 Codely 用量转发复验
+
+Codely 1.0.0-nightly.53 两次请求流式用量。回环模型返回输入 137、输出 29、总计 166。ACP 回执仅有结束原因，工作台显示未知。[验收记录](tasks/dsh-taskboard-codely-usage-probe/handoff.md)。
 
 ## 2026-12-04 Mac 外部执行器用量
 

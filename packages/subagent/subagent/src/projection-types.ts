@@ -11,7 +11,7 @@ export type NativeActivityKind = 'command' | 'fileChange' | 'read' | 'otherTool'
 
 /** Token counts attributable to one external executor invocation. */
 export interface NativeTokenUsage {
-  readonly source: 'codex-thread-delta' | 'acp-prompt'
+  readonly source: 'codex-thread-delta' | 'acp-prompt' | 'codely-journal'
   readonly inputTokens: number
   readonly outputTokens: number
   readonly totalTokens: number

@@ -85,6 +85,8 @@ For an explicitly confirmed Codex Run, `persistNativeThread: true` retains its c
 
 For Codely, enable `codelyHistory: true` in the ACP overlay. A Run with `nativeExecutor: codely` and `retainCodelyHistory: true` records the verified native session ID and history digest in SQLite under its active lease. To continue after a return, authorize Codely history again and select the previous Run and its original directory. The Host loads the receipt from that Run. The adapter checks the saved history before sending the feedback and verifies the new position before delivery. Restoring a backup also requires the original SDK and Codely history on that device.
 
+When the adapter verifies a retained Codely Run's token counts against its local journal, the Host saves those totals alongside the history receipt under the active lease. Run history and backups carry the source and totals. The journal remains on the executor's device.
+
 ### Upgrade or roll back
 
 Wait for active Runs to finish. Download a Taskboard backup, then stop all Web Hosts using the database. Copy the stopped instance’s `taskboard` directory under the Harness home, including SQLite sidecar files if present. Preserve the configured Session root, workspaces and deployment patches separately. Use a separate local instance to check the upgrade first. Restore the metadata archive into an empty Taskboard and place the original Session files under the configured Session root before continuing a Run. If a version is unsupported, keep both the database and the original Session files and reopen a compatible instance from the pre-upgrade copy.

@@ -1,0 +1,419 @@
+{
+  "checked_at": "2026-12-05T00:32:46+08:00",
+  "platform": "macOS arm64",
+  "codely_version": "1.0.0-nightly.53",
+  "model_transport": "OpenAI Chat Completions SSE on loopback",
+  "same_session_runs": {
+    "model": [
+      {
+        "stream": true,
+        "requestedUsage": true,
+        "usage": {
+          "prompt_tokens": 137,
+          "completion_tokens": 29,
+          "total_tokens": 166
+        },
+        "responseId": "native-1"
+      },
+      {
+        "stream": true,
+        "requestedUsage": true,
+        "usage": {
+          "prompt_tokens": 281,
+          "completion_tokens": 47,
+          "total_tokens": 328
+        },
+        "responseId": "native-2"
+      }
+    ],
+    "workbench": [
+      {
+        "runId": "fb03c42e-dbd5-4fd3-9ccd-d1ef8bae6b8d",
+        "previousRun": null,
+        "receipt": "c9c0775c-8851-43f3-bed4-f01664fa55a2",
+        "sdkSessionId": "fb03c42e-dbd5-4fd3-9ccd-d1ef8bae6b8d",
+        "codelyCheckpoint": {
+          "sessionId": "f9d445c8-74fd-484c-863c-674ddcb02e4a",
+          "digest": "a9362ec45f4b5a0924736d89d695b86d963957d226d4a92022e3fbf41b20cb02"
+        },
+        "nativeUsage": null
+      },
+      {
+        "runId": "bfd2da94-3d88-4d62-827a-fc65f46d2862",
+        "previousRun": "fb03c42e-dbd5-4fd3-9ccd-d1ef8bae6b8d",
+        "receipt": "b87ca016-c8d9-4f0a-a83d-72acd5ac8120",
+        "sdkSessionId": "fb03c42e-dbd5-4fd3-9ccd-d1ef8bae6b8d",
+        "codelyCheckpoint": {
+          "sessionId": "f9d445c8-74fd-484c-863c-674ddcb02e4a",
+          "digest": "758fd8e96b46003790e38fbb57890cf0676ab64052c0cb52c5cf15ed54e85e14"
+        },
+        "nativeUsage": null
+      }
+    ],
+    "verified_links": [
+      {
+        "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+        "checkpointMatchesAcpHistory": true,
+        "nativeUserId": "d8963511-dae9-42f2-ad74-6e9986b79de8",
+        "nativeReplyId": "dd8c38d6-bf44-4472-aceb-a9b0924fd7fc",
+        "firstSeq": 3,
+        "lastSeq": 4,
+        "usageRows": [
+          {
+            "id": "dd8c38d6-bf44-4472-aceb-a9b0924fd7fc",
+            "seq": 4,
+            "tokens": {
+              "input": 137,
+              "output": 29,
+              "cached": 0,
+              "thoughts": 0,
+              "tool": 0,
+              "total": 166
+            }
+          }
+        ]
+      },
+      {
+        "inputHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba",
+        "checkpointMatchesAcpHistory": true,
+        "nativeUserId": "b1dbd8f5-7926-421e-a922-be41d709c018",
+        "nativeReplyId": "3c2c23d6-ad2d-47d7-932d-e14da1bf009b",
+        "firstSeq": 13,
+        "lastSeq": 14,
+        "usageRows": [
+          {
+            "id": "3c2c23d6-ad2d-47d7-932d-e14da1bf009b",
+            "seq": 14,
+            "tokens": {
+              "input": 281,
+              "output": 47,
+              "cached": 0,
+              "thoughts": 0,
+              "tool": 0,
+              "total": 328
+            }
+          }
+        ]
+      }
+    ],
+    "journal": ".codely-cli/tmp/c16e626f3c4b6b2c8506ef06822975b1a5a6af7e1c28fa5423797c878bcef265/chats/f9d445c8-74fd-484c-863c-674ddcb02e4a.jsonl",
+    "journal_version": 1,
+    "acp_replay": [
+      {
+        "event": "prompt_start",
+        "sessionId": "f9d445c8-74fd-484c-863c-674ddcb02e4a",
+        "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+      },
+      {
+        "event": "prompt_response",
+        "fields": [
+          "stopReason"
+        ],
+        "stopReason": "end_turn",
+        "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+        "usage": null
+      },
+      {
+        "event": "replace_history",
+        "sessionId": "f9d445c8-74fd-484c-863c-674ddcb02e4a",
+        "digest": "a9362ec45f4b5a0924736d89d695b86d963957d226d4a92022e3fbf41b20cb02",
+        "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+        "messages": [
+          {
+            "role": "user",
+            "type": "text",
+            "id": "d8963511-dae9-42f2-ad74-6e9986b79de8",
+            "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+          },
+          {
+            "role": "assistant",
+            "type": "text",
+            "id": "dd8c38d6-bf44-4472-aceb-a9b0924fd7fc",
+            "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "event": "replace_history",
+        "sessionId": "f9d445c8-74fd-484c-863c-674ddcb02e4a",
+        "digest": "a9362ec45f4b5a0924736d89d695b86d963957d226d4a92022e3fbf41b20cb02",
+        "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+        "messages": [
+          {
+            "role": "user",
+            "type": "text",
+            "id": "d8963511-dae9-42f2-ad74-6e9986b79de8",
+            "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+          },
+          {
+            "role": "assistant",
+            "type": "text",
+            "id": "dd8c38d6-bf44-4472-aceb-a9b0924fd7fc",
+            "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "event": "prompt_start",
+        "sessionId": "f9d445c8-74fd-484c-863c-674ddcb02e4a",
+        "inputHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba"
+      },
+      {
+        "event": "prompt_response",
+        "fields": [
+          "stopReason"
+        ],
+        "stopReason": "end_turn",
+        "assistantTextHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac",
+        "usage": null
+      },
+      {
+        "event": "replace_history",
+        "sessionId": "f9d445c8-74fd-484c-863c-674ddcb02e4a",
+        "digest": "758fd8e96b46003790e38fbb57890cf0676ab64052c0cb52c5cf15ed54e85e14",
+        "assistantTextHash": "fd8fdabe8e9585b1644b15ba777e5d547f2b13c6a986895b3d821ca3c0058fdb",
+        "messages": [
+          {
+            "role": "user",
+            "type": "text",
+            "id": "d8963511-dae9-42f2-ad74-6e9986b79de8",
+            "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+          },
+          {
+            "role": "assistant",
+            "type": "text",
+            "id": "dd8c38d6-bf44-4472-aceb-a9b0924fd7fc",
+            "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+          },
+          {
+            "role": "user",
+            "type": "text",
+            "id": "b1dbd8f5-7926-421e-a922-be41d709c018",
+            "textHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba"
+          },
+          {
+            "role": "assistant",
+            "type": "text",
+            "id": "3c2c23d6-ad2d-47d7-932d-e14da1bf009b",
+            "textHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac"
+          }
+        ],
+        "metadata": {}
+      }
+    ]
+  },
+  "openai_logging": {
+    "model": [
+      {
+        "stream": true,
+        "requestedUsage": true,
+        "usage": {
+          "prompt_tokens": 137,
+          "completion_tokens": 29,
+          "total_tokens": 166
+        },
+        "responseId": "native-1"
+      },
+      {
+        "stream": true,
+        "requestedUsage": true,
+        "usage": {
+          "prompt_tokens": 281,
+          "completion_tokens": 47,
+          "total_tokens": 328
+        },
+        "responseId": "native-2"
+      }
+    ],
+    "verified_links": [
+      {
+        "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+        "checkpointMatchesAcpHistory": true,
+        "nativeUserId": "72c64c03-3b34-45f5-9d58-2376b134d2bb",
+        "nativeReplyId": "27015b2e-256f-4f02-bb55-0b3b1e5f3916",
+        "firstSeq": 3,
+        "lastSeq": 4,
+        "usageRows": [
+          {
+            "id": "27015b2e-256f-4f02-bb55-0b3b1e5f3916",
+            "seq": 4,
+            "tokens": {
+              "input": 137,
+              "output": 29,
+              "cached": 0,
+              "thoughts": 0,
+              "tool": 0,
+              "total": 166
+            }
+          }
+        ]
+      },
+      {
+        "inputHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba",
+        "checkpointMatchesAcpHistory": true,
+        "nativeUserId": "7fd9b65d-95ea-4d4a-9498-e8b772433b58",
+        "nativeReplyId": "7c3dfde7-2792-4717-a7cd-5c53ad8c9d31",
+        "firstSeq": 13,
+        "lastSeq": 14,
+        "usageRows": [
+          {
+            "id": "7c3dfde7-2792-4717-a7cd-5c53ad8c9d31",
+            "seq": 14,
+            "tokens": {
+              "input": 281,
+              "output": 47,
+              "cached": 0,
+              "thoughts": 0,
+              "tool": 0,
+              "total": 328
+            }
+          }
+        ]
+      }
+    ],
+    "files": [
+      {
+        "file": "openai-2026-12-04T16-31-30.497Z-1a876d12.json",
+        "hasError": false,
+        "responseFields": [],
+        "counters": {}
+      },
+      {
+        "file": "openai-2026-12-04T16-31-36.522Z-e45d5d94.json",
+        "hasError": false,
+        "responseFields": [],
+        "counters": {}
+      }
+    ]
+  },
+  "tool_call_negative_control": {
+    "model": [
+      {
+        "stream": true,
+        "requestedUsage": true,
+        "usage": {
+          "prompt_tokens": 137,
+          "completion_tokens": 29,
+          "total_tokens": 166
+        },
+        "responseId": "native-1"
+      },
+      {
+        "stream": true,
+        "requestedUsage": true,
+        "usage": {
+          "prompt_tokens": 281,
+          "completion_tokens": 47,
+          "total_tokens": 328
+        },
+        "responseId": "native-2"
+      }
+    ],
+    "workbench": {
+      "state": "failed",
+      "codelyCheckpoint": null,
+      "nativeUsage": null,
+      "reason": {
+        "kind": "error",
+        "error": {
+          "message": "Taskboard codely stopped with error",
+          "code": "UNKNOWN"
+        }
+      }
+    },
+    "acp": [
+      {
+        "event": "prompt_start",
+        "sessionId": "b7a859ca-f177-4458-beca-04feedc6e278",
+        "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+      },
+      {
+        "event": "prompt_response",
+        "fields": [
+          "stopReason"
+        ],
+        "stopReason": "end_turn",
+        "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+        "usage": null
+      },
+      {
+        "event": "replace_history",
+        "sessionId": "b7a859ca-f177-4458-beca-04feedc6e278",
+        "digest": "dd993436152d91cc6fb2f580788dc6fbf84924dc7038b5b621ef50c785027037",
+        "assistantTextHash": "3f7061e3e8b1585704f5411dcc222b0761be0ddf72d17c43c37d16a7755f40e5",
+        "messages": [
+          {
+            "role": "user",
+            "type": "text",
+            "id": "04e4755b-b2e9-410b-a58b-ab3cd737087e",
+            "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+          },
+          {
+            "role": "assistant",
+            "type": "text",
+            "textHash": "129b27f9482b5975b0fcbbe04a3a201c11be354e20e33ccbd19ea2834e9b9928"
+          },
+          {
+            "role": "assistant",
+            "type": "text",
+            "id": "2d36a4f2-83a5-47c7-bceb-3239ec264da5",
+            "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+          }
+        ],
+        "metadata": {}
+      }
+    ],
+    "journal_token_rows": [
+      {
+        "seq": 4,
+        "id": "8242a353-6761-450c-98c8-55cfadee175d",
+        "tokens": {
+          "input": 137,
+          "output": 29,
+          "cached": 0,
+          "thoughts": 0,
+          "tool": 0,
+          "total": 166
+        }
+      },
+      {
+        "seq": 7,
+        "id": "8242a353-6761-450c-98c8-55cfadee175d",
+        "tokens": {
+          "input": 137,
+          "output": 29,
+          "cached": 0,
+          "thoughts": 0,
+          "tool": 0,
+          "total": 166
+        }
+      },
+      {
+        "seq": 8,
+        "id": "2d36a4f2-83a5-47c7-bceb-3239ec264da5",
+        "tokens": {
+          "input": 281,
+          "output": 47,
+          "cached": 0,
+          "thoughts": 0,
+          "tool": 0,
+          "total": 328
+        }
+      }
+    ],
+    "duplicate_message_ids": [
+      "8242a353-6761-450c-98c8-55cfadee175d"
+    ]
+  },
+  "non_acp_json_cli": "blocked by local Codely OAuth requirement in the isolated home",
+  "sha256": {
+    "apps/web/tests/fixtures/taskboard-codely-usage-history.mjs": "f0b7f028100c9caeea73d95039be79ecfbc98f0431822d9946d281ff85e7d970",
+    "apps/web/tests/fixtures/taskboard-acp-usage.mjs": "c84e6b87c3f2c6048437b53161d9d1d1a8f50babfa391794b169421b543a9966",
+    "apps/web/tests/fixtures/taskboard-native.mjs": "2c237cabc1597776fca267bf3adf193537f154ce83b922749f9fd36e0d3924bf",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "31dc3ec3889ea557be11d64b856dbbe4ed9371945ad1866db9403fccbd5af80b",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "23f00a0b288e7f59ea2c69631d627c0b2f82f1951f43e827ba6df17385b88883",
+    "packages/subagent/subagent-acp/src/codely-history.ts": "024d21f865a04e55e2b5d341c75072b5d3e6c5cebf510b33a8c49b5eb7b0e7f9"
+  }
+}
