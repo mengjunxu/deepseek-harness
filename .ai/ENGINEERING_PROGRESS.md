@@ -2,6 +2,10 @@
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
 
+## 2026-12-03 Mac 重启回执恢复
+
+macOS arm64 已通过 P2-04 的丢回执恢复验收。Web Host 重启后找回原回执，原任务只写入一次。仍在运行的子进程保有目录租约，退出后排队任务执行一次。[本机验收记录](tasks/dsh-p2-macos-receipt-recovery/handoff.md)。
+
 ## 2026-12-03 Windows 重启自动对账
 
 Windows 11 x64 实机验收覆盖 Web Host 强制退出、SDK 与 PowerShell 工具进程清理、原 Session 回执回补以及队列接续。旧 Run 缺少标识、标识来自其他 Windows 安装或退出凭据缺失时，目录租约继续保留。[Windows 对账交接](tasks/dsh-p2-windows-process-scope/handoff.md)。

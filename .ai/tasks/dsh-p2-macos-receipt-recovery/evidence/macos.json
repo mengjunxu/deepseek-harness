@@ -1,0 +1,26 @@
+{
+  "observedAt": "2026-12-03T18:45:45+08:00",
+  "platform": "macOS 15.6.1 (24G90), arm64",
+  "node": "26.5.0",
+  "pnpm": "11.7.0",
+  "gitLsTreeRecursiveNullSha256": "c57246b19f3fbb1d4a31b41c1085b639947ba9cf7318519b79febb9214f00715",
+  "sha256": {
+    "pnpm-lock.yaml": "d6ba2095962128a4227a1b2298d61a8e09e033cb4441d36df091d0e837efd1a6",
+    "packages/sdk/client/src/macos-scope.ts": "7af8a735ff226634566de90f052f1dc1302c59bf25b3d95cf04020496abb9d3c",
+    "packages/sdk/client/lib/index.js": "8803d1911cc134d5c6ecff6fa786be1a1e7646ce4b7b5d1e9eeb53c1e537c33b",
+    "packages/api/taskboard-controller/lib/index.js": "2a06cb86d42644bb7ef8bf61ff40bcf07896135444382cf60d853e5854095228",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "3085fdad28c1de6b5d537d044003159ec71cbd4aa01b93e9f8e3202b334feb21"
+  },
+  "checks": {
+    "pnpm install --frozen-lockfile": "PASS",
+    "pnpm run build": "PASS",
+    "node apps/web/tests/fixtures/taskboard-smoke.mjs --host-crash-lost-receipt": {
+      "hostCrashed": true,
+      "detachedMemberHeldLease": true,
+      "oldInputReplayed": false,
+      "ranNextAfterScopeExit": true,
+      "recoveredMissingReceipt": true,
+      "fileAppends": 1
+    }
+  }
+}
