@@ -1494,6 +1494,9 @@ importers:
       '@deepseek-ai/dsh-storage-sqlite':
         specifier: workspace:*
         version: link:../../storage/storage-sqlite
+      '@deepseek-ai/dsh-token-meter':
+        specifier: workspace:*
+        version: link:../../llm/token-meter
       '@deepseek-ai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools

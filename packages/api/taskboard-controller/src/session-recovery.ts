@@ -76,7 +76,7 @@ export function inputReceipt(entry: unknown, input: string): string | undefined 
   if (parsed.success && parsed.data.content[0].text === input) return parsed.data.id
 }
 
-async function readBoundSession(run: SavedTaskRun, offset: number, signal: AbortSignal):
+async function readBoundSession(run: SavedTaskRun, offset: number, signal: AbortSignal, length?: number):
 Promise<{ header: SessionHeader; events: readonly SessionEvent[] } | undefined> {
   const { home, sessionId, workspace } = run.admission.session
   const context = new Context()
@@ -87,7 +87,7 @@ Promise<{ header: SessionHeader; events: readonly SessionEvent[] } | undefined> 
       if (handle.header.id !== sessionId || handle.header.cwd !== workspace || handle.header.parentSession !== undefined) {
         throw new Error('stored Session does not match the Run')
       }
-      const { events } = await handle.read(offset, undefined, { signal })
+      const { events } = await handle.read(offset, length, { signal })
       return { header: handle.header, events }
     } finally {
       await handle.close()
@@ -97,6 +97,22 @@ Promise<{ header: SessionHeader; events: readonly SessionEvent[] } | undefined> 
   } finally {
     await context.fiber.dispose()
   }
+}
+
+/**
+ * Read only through the Run's saved position, with exact position verification.
+ * @param run - SDK Run with the committed Session event recorded by Taskboard.
+ * @param signal - cancels the stored Session read.
+ * @returns events through the saved position, or undefined when its evidence is unavailable.
+ */
+export async function readRunSessionPrefix(run: SavedTaskRun, signal: AbortSignal): Promise<readonly SessionEvent[] | undefined> {
+  const last = run.lastEvent
+  if (!last) return
+  const offset = run.inputStartSeq ?? 0
+  if (last.seq < offset) return
+  const events = (await readBoundSession(run, offset, signal, last.seq - offset + 1))?.events
+  const seen = events?.at(-1)
+  if (seen?.seq === last.seq && seen.type === last.type && seen.time === last.time) return events
 }
 
 function requiredSession(run: SavedTaskRun, log: Awaited<ReturnType<typeof readBoundSession>>) {
@@ -236,6 +252,15 @@ export class InputTurnTrace {
   receipt(received: string | null): string | undefined {
     if (received !== null) return this.receipts.has(received) ? received : undefined
     if (this.receipts.size === 1) return this.receipts.keys().next().value
+  }
+
+  /**
+   * Read the turn that claimed the acknowledged prompt.
+   * @param receipt - acknowledged SDK message id.
+   * @returns the claiming turn, when recorded in the inspected events.
+   */
+  turnFor(receipt: string): number | undefined {
+    return this.receipts.get(receipt)?.claimingTurn
   }
 
   /**

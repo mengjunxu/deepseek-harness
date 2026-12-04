@@ -121,6 +121,7 @@ export function apply(ctx: Context): void {
         else throw new Error(t('unsupportedMove'))
       })
     },
+    runUsage: (projectId, taskId, runId, before) => requireValue(remote.runUsage(projectId, taskId, runId, before)),
     getRunSpec: (projectId, taskId, runId) => requireValue(remote.runTaskSpec(projectId, taskId, runId)),
     inspectRunInputEvidence: (projectId, taskId, runId) => requireValue(remote.inspectRunInputEvidence(projectId, taskId, runId)),
     downloadRunSpec: spec => download('task-spec.json', () => JSON.stringify(spec, null, 2)),

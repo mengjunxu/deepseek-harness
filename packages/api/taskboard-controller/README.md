@@ -161,6 +161,13 @@ The SDK patch governs the configured SDK route. Native executor requests and sep
 
 The start dialog reads claimed repairs and the total task allowance for the selected SDK route. Pending reservations count as used. A missing task rule appears as unconfigured. The dialog shows the SDK budget as unavailable when the ledger is unreadable, the profile has active nested plugin groups or includes, or budget settings require runtime evaluation. Opening the dialog reserves no requests. Session caps and slots reserved for execute intent still apply at dispatch.
 
+<a id="inspect-sdk-request-usage"></a>
+### Inspect SDK request usage
+
+To record usage for new SDK requests, add the [request accounting overlay](../../../apps/cli/config/examples/request-accounting.yml) to the controller's `execution.patches`. The optional plugin writes settlement metadata into the SDK Session. Preserve the original Session files when restoring a Taskboard backup to retain this evidence.
+
+Call `runUsage(projectId, taskId, runId, before)` with `null` to read the latest 50 records. Use the returned `nextBefore` for the next older page. Each record identifies a settled loop request by its Session sequence and shows the serving route, usage source, outcome and adapter counters. The Host verifies the Run's saved Session position and input receipt, then attributes records only when their step belongs to the turn that claimed that receipt. The read reports unavailable when the evidence cannot be verified. The request budget counts policy reservations and is tracked separately.
+
 For a fresh SDK Session, `includePreviousHistory` selects the previous SDK Run on the same task. The Host verifies its input receipt and saved event position before folding the source prefix. It retains text from user and assistant messages and compaction summaries within the space left by the task, project memory and files. It rejects a missing source, a mismatched position or a selection with no room for text. The SDK receives the excerpt as untrusted background in `previousHistory` of its new user message. The immutable input and backup retain the source Run, Session, event position, logical format, surface replacement generation, omitted text counts and retained messages. A fresh Session can use an excerpt prepared for a different model route.
 
 Read one Run’s saved SDK input with `runInput(projectId, taskId, runId)`. The result includes its original requirements, return feedback and selected material text, even after queue cancellation or metadata restore. Reading this record uses the Taskboard database and sends no input to the Session.

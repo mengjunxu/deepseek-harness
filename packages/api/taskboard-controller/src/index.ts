@@ -6,7 +6,7 @@ import z from '@deepseek-ai/schemastery'
 import { TaskWorkspaces, type TaskWorkspacePlan, type WorkspaceConfig } from './workspaces.ts'
 import { activeLeases, deliveryArtifactReference, deliveryReference, matchesWorkspace, resolveDeliveryArtifact, reviewCommand,
   runAuthorization, runExitObservation, validationResults,
-  type RuntimeBinding, type TaskDelivery } from './execution-domain.ts'
+  type RuntimeBinding, type SavedTaskRun, type TaskDelivery } from './execution-domain.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { TaskRunId } from './execution-domain.ts'
 import { createHash, randomUUID } from 'node:crypto'
@@ -17,6 +17,8 @@ import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { LlmError } from '@deepseek-ai/dsh-llm'
+import type { SessionSeq } from '@deepseek-ai/dsh-session'
+import { readRunUsage } from './run-usage.ts'
 import { inspectRequestBudget, taskBudgetId } from './request-budget.ts'
 import { RunStops } from './stop.ts'
 import { TeamAccounts, requireEditor, type MemberProof } from './team.ts'
@@ -40,7 +42,8 @@ import type {
   TaskCommand, TaskRelations, TaskCommentCommand, TaskDeliveryDetail, TaskDetail, TaskId,
   TaskInteractionReply, TaskOrderCommand, TaskPendingInteraction, TaskReceipt, TaskRequirements, TaskRequirementsCommand,
   ModelReviewAttempt, ModelReviewCommand, RunInputEvidence, TaskReviewCommand, RunTaskSpec, TaskRunInputSnapshot,
-  NativeTaskExecutor, TaskBudgetView, TaskRunSummary, TaskStartCommand, TaskStartReceipt, TaskStopCommand, TaskView, WorkspaceInspection,
+  NativeTaskExecutor, TaskBudgetView, TaskRunSummary, TaskRunUsage, TaskStartCommand, TaskStartReceipt, TaskStopCommand,
+  TaskView, WorkspaceInspection,
   TaskboardCard, TaskboardExecutionRoute, TaskboardInbox, TaskboardProjectMemory, TaskboardRestore, TaskboardSdkRoute,
   TaskRunInputPreview, TaskRunPreviewRequest,
 } from './types.ts'
@@ -313,10 +316,7 @@ export default class TaskboardController extends TypertRemoteService {
   async inspectRunInputEvidence(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): Promise<RunInputEvidence> {
     const run = this.inputRun(projectId, taskId, runId)
     if (run.generation === null || (!run.inputAttemptedAt && !run.receipt)) return { status: 'not-attempted' }
-    const { configurationRef, session } = run.admission
-    const config = this.executionConfig
-    if (!config || config.reference !== configurationRef || !/^[a-f\d-]{36}$/i.test(session.sessionId)
-      || session.home !== join(config.sessionRoot, session.sessionId)) return { status: 'unavailable' }
+    if (!this.canReadRunSession(run)) return { status: 'unavailable' }
     try {
       const observed = await recoverSessionPosition(run, this.lifetime.signal)
       if (!observed) return { status: 'unconfirmed' }
@@ -326,6 +326,32 @@ export default class TaskboardController extends TypertRemoteService {
       this.lifetime.signal.throwIfAborted()
       return { status: 'unavailable' }
     }
+  }
+
+  /**
+   * List attributable SDK request settlements for one Run without resuming its Session.
+   * @param projectId - project owning the Run.
+   * @param taskId - task owning the Run.
+   * @param runId - Run selected in history.
+   * @param before - exclusive sequence for an older page, or null for the latest page.
+   * @returns a newest-first page or unavailable Session evidence.
+   */
+  @Remote
+  async runUsage(projectId: ProjectId, taskId: TaskId, runId: TaskRunId, before: SessionSeq | null): Promise<TaskRunUsage> {
+    const run = this.inputRun(projectId, taskId, runId)
+    if (!this.canReadRunSession(run)) return { status: 'unavailable' }
+    try {
+      return await readRunUsage(run, before, this.lifetime.signal)
+    } catch (_error) {
+      this.lifetime.signal.throwIfAborted()
+      return { status: 'unavailable' }
+    }
+  }
+
+  private canReadRunSession({ admission: { configurationRef, session } }: SavedTaskRun): boolean {
+    const config = this.executionConfig
+    return !!config && config.reference === configurationRef && /^[a-f\d-]{36}$/i.test(session.sessionId)
+      && session.home === join(config.sessionRoot, session.sessionId)
   }
 
   private inputRun(projectId: ProjectId, taskId: TaskId, runId: TaskRunId) {

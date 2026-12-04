@@ -3155,6 +3155,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a matching durable receipt and its turn ending, or the available evidence status.',
       },
       {
+        signature: '@Remote async runUsage(projectId: ProjectId, taskId: TaskId, runId: TaskRunId, before: SessionSeq | null): Promise<TaskRunUsage>',
+        description: 'List attributable SDK request settlements for one Run without resuming its Session.',
+        parameters: [{ name: 'projectId', description: 'project owning the Run.' }, { name: 'taskId', description: 'task owning the Run.' }, { name: 'runId', description: 'Run selected in history.' }, { name: 'before', description: 'exclusive sequence for an older page, or null for the latest page.' }],
+        returns: 'a newest-first page or unavailable Session evidence.',
+      },
+      {
         signature: '@Remote inspectPriorWorkspace(projectId: ProjectId, taskId: TaskId, priorRun: TaskRunId): Promise<WorkspaceInspection>',
         description: 'Inspect the prior Run before the operator selects its directory again.',
         parameters: [{ name: 'projectId', description: 'owning project.' }, { name: 'taskId', description: 'task whose execution is being continued.' }, { name: 'priorRun', description: 'latest inactive Run.' }],
@@ -6762,6 +6768,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ReplayEnvelope {\n    response: unknown;\n    blocks?: readonly unknown[];\n}',
   },
   {
+    name: 'RequestAccountingRecord',
+    declaration: 'export interface RequestAccountingRecord {\n    readonly provider: string;\n    readonly model: string;\n    readonly usageSource: LlmUsageSource;\n    readonly intent?: LlmRequestIntent;\n    readonly purpose?: \'compaction\' | \'session-title\';\n    readonly loopAttempt?: LlmLoopAttemptRef;\n    readonly outcome: \'completed\' | \'error\' | \'aborted\' | \'unknown\';\n    readonly finishKind?: string;\n    readonly usage: {\n        readonly kind: \'unknown\';\n    } | {\n        readonly kind: \'adapter-reported\';\n        readonly tokens: Readonly<TokenUsage>;\n    };\n}',
+  },
+  {
     name: 'RequestContext',
     declaration: 'export interface RequestContext {\n    provider: string;\n    model: string;\n    contextWindow?: number;\n    systemPromptUpdate?: SystemPromptUpdate;\n}',
   },
@@ -8168,6 +8178,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TaskRunSummary',
     declaration: 'export interface TaskRunSummary {\n    codelyCheckpoint?: {\n        sessionId: Branded<\'CodelySessionId\'>;\n        digest: Branded<\'CodelyHistoryDigest\'>;\n    };\n    nativeCheckpoint?: {\n        threadId: Branded<\'NativeThreadId\'>;\n        turnId: Branded<\'NativeTurnId\'>;\n    };\n    nativeActivity?: Partial<Record<NativeActivityKind, number>>;\n    authorization?: TaskRunAuthorization;\n    previousCheckpoint?: TaskRunCheckpoint;\n    route?: TaskboardSdkRoute;\n    runId: TaskRunId;\n    previousRun: TaskRunId | null;\n    state: \'queued\' | \'preparing\' | \'running\' | \'finished\' | \'failed\' | \'canceled\' | \'interrupted\';\n    control: \'normal\' | \'stop_requested\' | \'finalizing\';\n    connection: \'connected\' | \'suspect\' | \'disconnected\';\n    stopFailure: StopFailure | null;\n    launchFailure: string | null;\n    revision: number;\n    workspace: string;\n    branch: string | null;\n    sessionId: SessionId;\n    sessionNotIncluded?: true;\n    lastEvent: RunSessionEvent | null;\n    interactions: TaskInteractionSummary[];\n    priorSessionId: SessionId | null;\n    mode: \'fresh\' | \'resume\';\n    whenReady?: true | undefined;\n    materialReferences: string[];\n    inputAttemptedAt: string | null;\n    receipt: string | null;\n    endReason: string | null;\n    exitSource?: string;\n    sdkFailure?: {\n        code: \'AUTH\' | \'QUOTA\' | \'RATE_LIMIT\' | \'INVALID_REQUEST\' | \'CONTEXT_WINDOW_EXCEEDED\' | \'NO_ADAPTER\' | \'SERVER\' | \'TRANSPORT\' | \'TIMEOUT\' | \'UNKNOWN\' | \'BLOCKED\' | \'MAX_TOKENS\' | \'LOCAL_REQUEST_BUDGET /* …truncated — full shape in source */',
+  },
+  {
+    name: 'TaskRunUsage',
+    declaration: 'export type TaskRunUsage = {\n    status: \'unavailable\';\n} | {\n    status: \'observed\';\n    records: TaskRunUsageRecord[];\n    nextBefore: SessionSeq | null;\n};',
+  },
+  {
+    name: 'TaskRunUsageRecord',
+    declaration: 'export interface TaskRunUsageRecord extends Pick<RequestAccountingRecord, \'provider\' | \'model\' | \'usageSource\' | \'outcome\' | \'usage\'> {\n    seq: SessionSeq;\n}',
   },
   {
     name: 'TaskStartCommand',

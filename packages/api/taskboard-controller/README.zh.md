@@ -165,6 +165,13 @@ SDK 补丁约束配置的 SDK 路由。原生执行器的请求和 Host 单独�
 
 启动确认页显示已领取的修复次数和所选 SDK 路由的任务总额度。仍处于预留状态的请求计入已用次数。未设置任务规则时显示未配置。账本无法读取、配置包含启用的嵌套插件组或 include，或预算设置依赖运行时求值时，窗口显示无法读取 SDK 预算。打开窗口不会预留请求名额。派发时 SDK 仍检查 Session 上限和为执行意图预留的名额。
 
+<a id="inspect-sdk-request-usage"></a>
+### 查看 SDK 请求用量
+
+如需记录新增 SDK 请求的用量，将[请求记账补丁](../../../apps/cli/config/examples/request-accounting.yml)添加到控制器的 `execution.patches`。可选插件将结算元数据写入 SDK Session。恢复工作台备份时，保留原 Session 文件以便核对。
+
+调用 `runUsage(projectId, taskId, runId, before)` 并传入 `null` 可读取最新的 50 条记录。通过返回的 `nextBefore` 读取更早的一页。每条记录以 Session 序号标识一次已结算的循环请求，并提供实际路由、用量来源、结果和适配器计数。Host 先核对 Run 保存的 Session 位置和输入回执，仅归入属于领取该回执轮次的步骤记录。证据无法核对时返回不可用。请求预算中的策略预留由独立记录维护。
+
 为新 SDK Session 设置 `includePreviousHistory` 可选入同一任务的上次 SDK Run。Host 根据输入回执和保存的事件位置核对并折叠旧日志前缀。在任务正文、项目记忆及文件剩余的预算内保留用户、助手文本和压缩摘要。源日志缺失、位置错配或预算放不下任何历史文本时拒绝受理。SDK 在新增用户消息的 `previousHistory` 中收到供参考的不受信任文本。固定输入及业务备份保留来源 Run、Session、事件位置、逻辑格式、表层替换代次、裁剪统计和保留的消息。新 Session 可按不同模型路由重新准备引用。
 
 通过 `runInput(projectId, taskId, runId)` 读取某次 Run 已保存的 SDK 输入，包括原需求、退回反馈和选入材料的原文。排队取消或恢复元数据后仍可读取。该操作读取工作台数据库，不向 Session 发送输入。

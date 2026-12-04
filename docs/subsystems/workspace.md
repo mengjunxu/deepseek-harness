@@ -170,6 +170,8 @@ interface SessionActivity {
 
 The Web Host registers Taskboard projects separately from chat Workspaces. Each requirements revision includes the task’s goal, optional execution constraints and acceptance criteria. Each task retains its requirements versions, activity, Run references and human decisions. A `TaskRunInputSnapshot` contains the admitted requirements, review feedback and selected materials used for the SDK message. A Run history entry includes its saved SDK provider and model when available. A `TaskActivityPage` returns a slice of that history and a `TaskActivityCursor` identifying the last processed entry in the task. [Taskboard operator commands](../../packages/api/taskboard-controller/README.md)
 
+A `TaskRunUsage` page identifies settled loop requests verified against the selected Run’s saved input receipt and original Session. [SDK request accounting and pagination](../../packages/api/taskboard-controller/README.md#inspect-sdk-request-usage).
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -277,6 +279,16 @@ planWorkspace(projectId: ProjectId, runId: TaskRunId, confirmation: WorkspaceIns
  * @returns a matching durable receipt and its turn ending, or the available evidence status.
  */
 @Remote async inspectRunInputEvidence(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): Promise<RunInputEvidence>
+
+/**
+ * List attributable SDK request settlements for one Run without resuming its Session.
+ * @param projectId - project owning the Run.
+ * @param taskId - task owning the Run.
+ * @param runId - Run selected in history.
+ * @param before - exclusive sequence for an older page, or null for the latest page.
+ * @returns a newest-first page or unavailable Session evidence.
+ */
+@Remote async runUsage(projectId: ProjectId, taskId: TaskId, runId: TaskRunId, before: SessionSeq | null): Promise<TaskRunUsage>
 
 /**
  * Inspect the prior Run before the operator selects its directory again.
@@ -597,6 +609,8 @@ async prepareWorkspace(owner: RuntimeBinding, plan?: TaskWorkspacePlan): Promise
  */
 @Remote changeMember(request: ChangeMember): Promise<void>
 ```
+
+Types: [SessionSeq](session.md)
 
 Source: [`packages/api/taskboard-controller/src/index.ts`](../../packages/api/taskboard-controller/src/index.ts)
 

@@ -1,0 +1,39 @@
+{
+  "checked_at": "2026-12-04T23:05:56+08:00",
+  "platform": "macOS arm64",
+  "fixture": "Taskboard dispatch recording and loopback SDK model with distinct input counts",
+  "observations": [
+    "Two runs shared one SDK Session. The original retained 1 input token and the resumed run retained 2 input tokens after Host restart.",
+    "The authenticated browser displayed each run independently. Both counters were provider-reported; the undeclared usage source remained unknown.",
+    "A run scoped to another task was rejected. An unavailable Session returned unavailable without dispatching another request.",
+    "A 52-request fixture used two pages, excluding unrelated turns, unsupported auxiliary work, and settlements beyond the claiming turn."
+  ],
+  "checks": {
+    "build": "pass",
+    "typescript_and_taskboard_bundle": "pass",
+    "focused_unit_tests": 50,
+    "focused_new_module_coverage_percent": {
+      "statements": 100,
+      "branches": 100,
+      "functions": 100,
+      "lines": 100
+    },
+    "built_web_filtered_tests": 3,
+    "doc_sync_gates_passed": 42,
+    "scoped_lint": "pass",
+    "full_lint": "failed with 156 diagnostics in 16 unchanged files"
+  },
+  "sha256": {
+    "packages/api/taskboard-controller/src/index.ts": "f1a52239d76d33603e010e50bcd715b894ff9ad7ec6e5f1a4fa0533a14ce50ac",
+    "packages/api/taskboard-controller/src/session-recovery.ts": "8ed44b48fb0618200d13f5a39a379e7d522e60448827d8bb73b760b2c94dec51",
+    "packages/api/taskboard-controller/src/run-usage.ts": "689df42b8d665bceedb1b8da13fa0eeed08615b379c28efafb57fe7ee67ac1b2",
+    "packages/client/ui-taskboard/src/client/RunUsageDialog.tsx": "a81476cdda7fbc1e157a6a7c8d29088f606deb4c2ac756dc0d655bf10b708d5d",
+    "packages/client/ui-taskboard/src/client/RunPanel.tsx": "5705740e6c7c78b50f9fa373a27a422d45d7a92dc3f659c264ca9ac113da7c38",
+    "packages/client/ui-taskboard/lib/client.js": "c4d249b863c48fd8c00ff5e24b56f891213fb80824745c5e3554e4b2f251d871",
+    "apps/cli/config/examples/request-accounting.yml": "2cbdeb6868b79839635c3ccd37d19598cf455491c77558b0fe21063ebc513c66",
+    "snapshots/sdk/taskboard-dispatch/session.v4.jsonl": "ca8408a5cf91e91e345947a2cd15cd309dba122efdd55315c71ea3bf85371b8c",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "7c8f7f8324e4b418cec3fb884d0fc6094ccdc13b5fd335bdd9a63904d7be4ea9",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "236d4a64c7e402c446da968bfe647cf8c53edc00bc8fa68c396bf6cbcad4bf82",
+    "pnpm-lock.yaml": "7a837bf28bf959306342a97d09672d8164cadd00e942bf9a36475ecffcd1e0f1"
+  }
+}

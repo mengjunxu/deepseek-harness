@@ -2,6 +2,10 @@
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
 
+## 2026-12-04 Mac 工作台执行用量
+
+启用 SDK 请求记账后，工作台能按执行记录查看实际模型路线、请求结果、用量来源及 Token 口径。两次 Run 共用同一 SDK Session，macOS 重启 Host 后仍各自显示独立用量。[验收与交接](tasks/dsh-taskboard-run-usage/handoff.md)。
+
 ## 2026-12-04 Mac 工作台任务预算
 
 启动确认页显示任务修复次数和所选 SDK 路由的请求次数。单次请求用尽后，Mac 重启 Web Host 并打开同一任务的新 Session 启动窗口，浏览器仍显示剩余零次。其他任务保有独立额度。[验收与交接](tasks/dsh-taskboard-budget-display/handoff.md)。

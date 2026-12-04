@@ -11,6 +11,7 @@ import type {
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './TaskboardPage.module.css'
 import { WorkflowDetails } from './WorkflowDetails.tsx'
+import { RunUsageDialog, type RunUsageReader } from './RunUsageDialog.tsx'
 
 type Translate = PropsLocale<'taskboard'>['t']
 type WorkspaceMode = 'original' | 'isolated' | 'resume'
@@ -22,6 +23,7 @@ function routeLabel(route: TaskboardSdkRoute, executor: 'dsh-sdk' | NativeTaskEx
 
 /** Browser actions over the deployed Taskboard run controller. */
 export interface RunActions {
+  runUsage: RunUsageReader
   taskBudgets: (projectId: ProjectId, taskId: TaskId, resumeRun: TaskRunId | null) => Promise<TaskBudgetView>
   downloadRunSpec: (spec: RunTaskSpec) => Promise<boolean>
   getDelivery: (task: TaskView, id: DeliveryId) => Promise<TaskDeliveryDetail>
@@ -541,13 +543,23 @@ export function RunPanel({ detail, route, defaultExecutor, actions, t }: {
 }) {
   const { task, runs } = detail
   const [inputId, setInputId] = useState<TaskRunId>()
+  const [usageId, setUsageId] = useState<TaskRunId>()
   const inputRun = runs.find(run => run.runId === inputId)
+  const usageRun = runs.find(run => run.runId === usageId)
   const latest = runs.at(-1)
   const active = latest?.state === 'preparing' || latest?.state === 'running'
   const waiting = latest?.state === 'queued'
   const previous = runs.findLast(run => run.state !== 'queued' && run.state !== 'canceled')
   const [confirm, setConfirm] = useState<'start' | 'force' | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
+  function historyActions(run: TaskRunSummary) {
+    const executor = run.authorization?.executor
+    return <div className={css.controls}>
+      <Button size="sm" variant="ghost" onClick={() => { setInputId(run.runId) }}>{t('savedInput')}</Button>
+      {(run.receipt || run.inputAttemptedAt) && (!executor || executor === 'dsh-sdk') &&
+        <Button size="sm" variant="ghost" onClick={() => { setUsageId(run.runId) }}>{t('runUsage')}</Button>}
+    </div>
+  }
   return (
     <section className={css.section} aria-label={t('runs')}>
       <header className={css.detailHeading}>
@@ -566,7 +578,7 @@ export function RunPanel({ detail, route, defaultExecutor, actions, t }: {
           {latest.connection === 'suspect' && <Tag tone="warning">{t('connectionSuspect')}</Tag>}
           {latest.revision !== task.revision && <Tag tone="warning">{t('runRevision')} {latest.revision}</Tag>}
         </div>
-        <Button size="sm" variant="ghost" onClick={() => { setInputId(latest.runId) }}>{t('savedInput')}</Button>
+        {historyActions(latest)}
         {latest.route && <div>{routeLabel(latest.route, latest.authorization?.executor, t)}</div>}
         <NativeActivity run={latest} t={t} />
         {latest.lastEvent && <div className={css.muted}>{t('lastEvent')} <code>{latest.lastEvent.type}</code></div>}
@@ -591,13 +603,15 @@ export function RunPanel({ detail, route, defaultExecutor, actions, t }: {
         <ol>{runs.slice(0, -1).map(run => (
           <li key={run.runId}>{t(`run.${run.state}`)} · {t('revision')} {run.revision}
             {run.route && <> · {routeLabel(run.route, run.authorization?.executor, t)}</>}
-            <Button size="sm" variant="ghost" onClick={() => { setInputId(run.runId) }}>{t('savedInput')}</Button>
+            {historyActions(run)}
             <RunOutcome run={run} t={t} />
             <NativeActivity run={run} t={t} /></li>
         ))}</ol>
       </details>}
       {inputRun && <RunInputDialog key={inputRun.runId} projectId={task.projectId} taskId={task.id} run={inputRun}
         previous={runs.find(run => run.runId === inputRun.previousRun)} actions={actions} t={t} close={() => { setInputId(undefined) }} />}
+      {usageRun && <RunUsageDialog key={usageRun.runId} projectId={task.projectId} taskId={task.id} runId={usageRun.runId}
+        read={actions.runUsage} t={t} close={() => { setUsageId(undefined) }} />}
       {confirm === 'start' && route && <StartRunDialog task={task} previous={previous}
         delivery={detail.deliveries.find(item => item.runId === previous?.runId)} milestone={detail.nextMilestone}
         route={route} defaultExecutor={defaultExecutor} actions={actions} t={t} close={() => { setConfirm(null) }} />}

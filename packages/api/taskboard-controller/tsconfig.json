@@ -85,6 +85,9 @@
     },
     {
       "path": "../../storage/storage-sqlite"
+    },
+    {
+      "path": "../../llm/token-meter"
     }
   ]
 }

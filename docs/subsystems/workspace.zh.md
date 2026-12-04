@@ -170,6 +170,8 @@ interface SessionActivity {
 
 Web Host 单独登记工作台项目与聊天 Workspace。每个需求版本包含任务目标、可选执行约束和验收条件。任务保留需求版本、活动、Run 引用与人工决定。`TaskRunInputSnapshot` 包含 SDK 消息采用的入队需求、验收反馈及所选材料。Run 历史条目可显示启动时保存的 SDK Provider 和模型。`TaskActivityPage` 返回一段任务活动历史，`TaskActivityCursor` 标识该任务中已读到的最后一条活动。[工作台操作者命令](../../packages/api/taskboard-controller/README.zh.md)
 
+`TaskRunUsage` 分页提供已结算的循环请求。Host 根据所选 Run 的输入回执和原 Session 核对请求归属。[SDK 请求记账与分页](../../packages/api/taskboard-controller/README.zh.md#inspect-sdk-request-usage)。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -277,6 +279,16 @@ planWorkspace(projectId: ProjectId, runId: TaskRunId, confirmation: WorkspaceIns
  * @returns a matching durable receipt and its turn ending, or the available evidence status.
  */
 @Remote async inspectRunInputEvidence(projectId: ProjectId, taskId: TaskId, runId: TaskRunId): Promise<RunInputEvidence>
+
+/**
+ * List attributable SDK request settlements for one Run without resuming its Session.
+ * @param projectId - project owning the Run.
+ * @param taskId - task owning the Run.
+ * @param runId - Run selected in history.
+ * @param before - exclusive sequence for an older page, or null for the latest page.
+ * @returns a newest-first page or unavailable Session evidence.
+ */
+@Remote async runUsage(projectId: ProjectId, taskId: TaskId, runId: TaskRunId, before: SessionSeq | null): Promise<TaskRunUsage>
 
 /**
  * Inspect the prior Run before the operator selects its directory again.
@@ -597,6 +609,8 @@ async prepareWorkspace(owner: RuntimeBinding, plan?: TaskWorkspacePlan): Promise
  */
 @Remote changeMember(request: ChangeMember): Promise<void>
 ```
+
+Types: [SessionSeq](session.zh.md)
 
 Source: [`packages/api/taskboard-controller/src/index.ts`](../../packages/api/taskboard-controller/src/index.ts)
 

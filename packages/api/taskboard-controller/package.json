@@ -63,7 +63,8 @@
     "zod": "^4.4.3",
     "@deepseek-ai/dsh-app-boot": "workspace:*",
     "@deepseek-ai/dsh-request-budget-policy": "workspace:*",
-    "@deepseek-ai/dsh-storage-sqlite": "workspace:*"
+    "@deepseek-ai/dsh-storage-sqlite": "workspace:*",
+    "@deepseek-ai/dsh-token-meter": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

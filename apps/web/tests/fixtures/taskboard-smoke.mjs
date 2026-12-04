@@ -41,7 +41,9 @@ const parallel = parallelCrash || process.argv.includes('--parallel')
 const bothModels = Promise.withResolvers()
 const denied = process.argv.includes('--permission-failure')
 const resumeCompacted = process.argv.includes('--resume-compacted')
-const resume = process.argv.includes('--resume') || resumeCompacted
+const runUsageProbe = process.argv.includes('--run-usage')
+let usageReplay
+const resume = process.argv.includes('--resume') || resumeCompacted || runUsageProbe
 const priorContext = 'Prior-only material for the resumed Run.'
 const compactedContext = 'The previous Run completed with the original input.'
 const hostCrashLostReceipt = process.argv.includes('--host-crash-lost-receipt')
@@ -1023,9 +1025,21 @@ async function verifyDispatch(rpc, projectId, confirmation, modelRequests) {
   }
 }
 
+async function readRunUsageReplay() {
+  const session = (await readFile(dispatchSession, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+  const input = session.find(event => event.type === 'user/message' && event.data.source.kind === 'user')
+  const reply = session.find(event => event.type === 'assistant/message')
+  const { title, description, constraints, riskLevel, workflow } = JSON.parse(input.data.content[0].text)
+  const [{ text }] = reply.data.message.content
+  const { inputTokens, outputTokens } = reply.data.usage
+  return { title, description, constraints, riskLevel, workflow, text, inputTokens, outputTokens }
+}
+
 async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   const originalGoal = resumeCompacted ? `${priorContext} `.repeat(36).trim() : 'Original continuation context'
-  const original = await createStartRequest(rpc, projectId, confirmation, originalGoal)
+  const original = usageReplay ? await createStartRequest(rpc, projectId, confirmation, usageReplay.description,
+    usageReplay.title, usageReplay.constraints, usageReplay.riskLevel, usageReplay.workflow)
+    : await createStartRequest(rpc, projectId, confirmation, originalGoal)
   const { taskId } = original
   const settle = async (runId) => {
     await pollRun(rpc, projectId, taskId, run => run.runId === runId && run.state === 'finished')
@@ -1099,6 +1113,12 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   assert.equal(continuedSpec.previousCheckpoint.receipt, prior.receipt)
   assert.deepEqual(continuedSpec.previousCheckpoint.lastEvent, prior.lastEvent)
 
+  if (runUsageProbe) {
+    await server.stop()
+    server = await boot(true)
+    await verifyResumedRunUsage(projectId, taskId, final.runs)
+  }
+
   const knownReceipts = [started.receipt, continued.receipt]
   let previousRun = next.runId
   let currentVersion = final.task.version
@@ -1157,10 +1177,38 @@ async function verifyResume(rpc, projectId, confirmation, modelRequests) {
   } }), /original Session is missing/)
   assert.equal(modelRequests.length, finalRequestCount)
   const history = await rpc('detail', { projectId, taskId })
+  if (runUsageProbe) {
+    assert.deepEqual(await rpc('runUsage', { projectId, taskId, runId: fresh.runId, before: null }), { status: 'unavailable' })
+  }
   assert.deepEqual(history.runs.map(run => run.receipt), [...knownReceipts, isolated.receipt])
   return { continuedOriginalSession: true, distinctRuns: true, modelRequests: finalRequestCount, freshMaterialsOnly: true,
     staleLocalSessionRejected: true, missingSessionRejected: true,
-    ...(resumeCompacted && { contextOverflowRecovered: true, originalRunPreserved: true, continuedAfterRestart: true }) }
+    ...(resumeCompacted && { contextOverflowRecovered: true, originalRunPreserved: true, continuedAfterRestart: true }),
+    ...(runUsageProbe && { usageAfterRestart: true, missingUsageUnavailable: true }) }
+}
+
+async function verifyResumedRunUsage(projectId, taskId, runs) {
+  for (const [index, run] of runs.entries()) {
+    const args = { projectId, taskId, runId: run.runId, before: null }
+    const usage = await server.rpc('runUsage', args)
+    assert.equal(usage.status, 'observed')
+    assert.equal(usage.nextBefore, null)
+    assert.equal(usage.records.length, 1)
+    const [record] = usage.records
+    assert.ok(record.seq < run.lastEvent.seq)
+    assert.equal(record.provider, 'deepseek-official')
+    assert.equal(record.model, 'deepseek-v4-pro')
+    assert.equal(record.usageSource, 'unknown')
+    assert.equal(record.outcome, 'completed')
+    assert.equal(record.usage.kind, 'adapter-reported')
+    assert.equal(record.usage.tokens.inputTokens, usageReplay.inputTokens + index)
+    assert.equal(record.usage.tokens.outputTokens, usageReplay.outputTokens)
+    assert.equal(record.usage.tokens.measurement, 'provider-reported')
+    assert.deepEqual(await server.rpc('runUsage', { ...args, before: record.seq }), { status: 'observed', records: [], nextBefore: null })
+    await assert.rejects(server.rpc('runUsage', { ...args, taskId: randomUUID() }), /unknown Run/)
+  }
+  const { verifyRunUsageHistory } = await import('./taskboard-browser.mjs')
+  await verifyRunUsageHistory(server.url, server.cookie, usageReplay)
 }
 
 function encodeBackup(document) {
@@ -2278,16 +2326,17 @@ const model = createServer(async (request, response) => {
         : [process.execPath, scopeToolPath].map(quoteShell).join(' '), description: 'Keep the fixture child alive',
     },
   } : undefined
+  const inputTokens = usageReplay ? usageReplay.inputTokens + requestIndex - 1 : 1
   const frames = [
-    { type: 'message_start', message: { id: 'dispatch-fixture', model: 'deepseek-v4-pro', usage: { input_tokens: 1, output_tokens: 0 } } },
+    { type: 'message_start', message: { id: 'dispatch-fixture', model: 'deepseek-v4-pro', usage: { input_tokens: inputTokens, output_tokens: 0 } } },
     { type: 'content_block_start', index: 0, content_block: tool
       ? { type: 'tool_use', id: `taskboard-${requestIndex}`, name: tool.name, input: {} }
       : { type: 'text', text: runContextProbe && requestIndex === 1 ? 'First result '.repeat(350)
         : runContextProbe && requestIndex === 2 ? 'Retain final historical finding'
-          : resumeCompacted && requestIndex === 3 ? compactedContext : 'Accepted' } },
+          : resumeCompacted && requestIndex === 3 ? compactedContext : usageReplay?.text ?? 'Accepted' } },
     ...tool ? [{ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(tool.input) } }] : [],
     { type: 'content_block_stop', index: 0 },
-    { type: 'message_delta', delta: { stop_reason: tool ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 1 } },
+    { type: 'message_delta', delta: { stop_reason: tool ? 'tool_use' : 'end_turn' }, usage: { output_tokens: usageReplay?.outputTokens ?? 1 } },
     { type: 'message_stop' },
   ]
   response.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -2758,6 +2807,7 @@ async function createProjectBaseline() {
 
 try {
   if (picker !== pickerSource) await copyFile(pickerSource, picker)
+  if (runUsageProbe) usageReplay = await readRunUsageReplay()
   if (parallel || resume || deliveryProbe || browserRunProbe || milestoneProbe || nativeExecutor || missingPreference) await createProjectBaseline()
   if (scriptScope) await writeFile(join(projectRoot, 'package.json'), JSON.stringify({ private: true, scripts: { test: 'node taskboard-scope-tool.mjs' } }))
   if (macosScope) await copyFile(new URL('./taskboard-mac-scope-tool.mjs', import.meta.url), scopeToolPath)
@@ -2773,6 +2823,11 @@ try {
     const noChildTools = resume || projectMemoryProbe || runContextProbe || taskBudgetProbe || milestoneProbe || (deliveryProbe && !backupProbe)
     const scopeFixture = noChildTools && !hasNativeScope ? 'taskboard-text-only-scope' : undefined
     const patches = denied ? [invalid] : interactionProbe || browserRunProbe ? [await interactionPatch()] : disconnectProbe ? [await disconnectPatch()] : sdkPatches
+    if (runUsageProbe) {
+      const patch = join(root, 'request-accounting.yml')
+      await copyFile(new URL('../../../cli/config/examples/request-accounting.yml', import.meta.url), patch)
+      patches.push(patch)
+    }
     if (taskBudgetProbe) {
       const readme = await readFile(new URL('../../../../packages/api/taskboard-controller/README.md', import.meta.url), 'utf8')
       const block = readme.split('### Limit work per task')[1].match(/^```yaml\n([\s\S]+?)\n```/m)?.[1]

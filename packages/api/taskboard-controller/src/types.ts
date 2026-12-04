@@ -1,4 +1,5 @@
 /** Browser-safe Taskboard identities, operator commands and read models. */
+import type { RequestAccountingRecord } from '@deepseek-ai/dsh-token-meter/request-records'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { NativeActivityKind } from '@deepseek-ai/dsh-subagent/client'
 import type { Branded } from '@deepseek-ai/dsh-brand'
@@ -390,6 +391,16 @@ export interface RunSessionEvent {
 export type RunInputEvidence =
   | { status: 'not-attempted' | 'unconfirmed' | 'unavailable' }
   | { status: 'observed'; receipt: string; position: RunSessionEvent; outcome: 'finished' | 'failed' | 'interrupted' | null }
+
+/** A settled SDK loop request, identified by the committed sequence in the Run's Session. */
+export interface TaskRunUsageRecord extends Pick<RequestAccountingRecord, 'provider' | 'model' | 'usageSource' | 'outcome' | 'usage'> {
+  seq: SessionSeq
+}
+
+/** A newest-first page of attributable requests, or unavailable Session evidence. */
+export type TaskRunUsage =
+  | { status: 'unavailable' }
+  | { status: 'observed'; records: TaskRunUsageRecord[]; nextBefore: SessionSeq | null }
 
 /** Predecessor progress observed in the transaction that admitted a subsequent Run. */
 export interface TaskRunCheckpoint {

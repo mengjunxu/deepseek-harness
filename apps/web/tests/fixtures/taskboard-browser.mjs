@@ -954,6 +954,24 @@ export function startFreshAfterRestore(url, cookie, previous, afterRejectedResum
   })
 }
 
+/** Read usage for distinct Runs in the same SDK Session. */
+export function verifyRunUsageHistory(url, cookie, { title, inputTokens, outputTokens }) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: title, exact: true }).click()
+    const detail = board.getByRole('complementary', { name: title })
+    const buttons = detail.getByRole('button', { name: 'SDK request usage', exact: true })
+    const dialog = page.getByRole('dialog', { name: 'SDK request usage', exact: true })
+    const counts = dialog.locator('dt:text-is("Tokens") + dd')
+    await buttons.first().click()
+    await expect(counts).toHaveText([`${inputTokens + 1} input · ${outputTokens} output · Provider-reported`])
+    await expect(dialog.locator('dt:text-is("Usage source") + dd')).toHaveText('Unknown')
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await detail.getByText('Previous runs', { exact: true }).click()
+    await buttons.last().click()
+    await expect(counts).toHaveText([`${inputTokens} input · ${outputTokens} output · Provider-reported`])
+  })
+}
+
 /** Link the dependent card and authorize its single isolated Run from the operator panel. */
 export function authorizeDependentRun(url, cookie, parentId) {
   return withTaskboard(url, cookie, async (page, board) => {

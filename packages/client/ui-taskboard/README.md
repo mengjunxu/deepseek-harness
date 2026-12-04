@@ -30,6 +30,8 @@ For Codely, select **Save this Codely conversation on this device** when startin
 
 Select **Milestone plan · v1** and enter one stage goal per line. Confirm the stage shown in **Start run**. **Accept stage** opens the next stage for a separate start. Returning a stage allows another attempt at its goal. Select **Accept delivery** on the final stage to complete the task.
 
+Choose **SDK request usage** on the current Run or under **Previous runs** to inspect its settled requests, serving route and token counts. The deployment must [enable SDK accounting](../../api/taskboard-controller/README.md#inspect-sdk-request-usage) for these records to be written. If the original Session or Run evidence is unavailable, the dialog reports that it could not verify usage.
+
 Open **Project memory** to save background shared by tasks in the selected project. In **Start run**, preview the current revision and choose **Include this project memory** to send it with that Run. If the revision changes, reopen the start dialog. **Saved input** retains the text and revision selected at admission. Business backups include project memory and saved Run copies.
 
 Expand **New SDK input** in **Start run** to inspect task requirements, feedback and selected context. The byte count is for the new message and is saved with the Run. If it exceeds the selected model route’s budget, choose less context or shorten the task. The same dialog shows the predecessor checkpoint. **Continue previous session** also reloads that Session’s history through the SDK.

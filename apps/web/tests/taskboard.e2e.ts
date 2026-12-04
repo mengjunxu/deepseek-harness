@@ -203,6 +203,15 @@ it('shares one Task model budget across fresh SDK Sessions and Host restart', as
   })
 })
 
+it('shows SDK request usage for each Run of a shared Session after Host restart', async () => {
+  const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
+  const { stdout } = await promisify(execFile)(process.execPath, [probe, '--run-usage'], { timeout: 100_000 })
+  expect(JSON.parse(stdout)).toEqual({
+    continuedOriginalSession: true, distinctRuns: true, modelRequests: 3, freshMaterialsOnly: true,
+    staleLocalSessionRejected: true, missingSessionRejected: true, usageAfterRestart: true, missingUsageUnavailable: true,
+  })
+})
+
 it('binds task tools to the live Run and rejects extra scope and stale writes', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--task-tools'], { timeout: 100_000 })
