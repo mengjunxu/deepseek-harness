@@ -128,6 +128,7 @@ export function apply(ctx: Context): void {
       if (resume && previous) return requireValue(remote.inspectPriorWorkspace(task.projectId, task.id, previous.runId))
       return requireValue(remote.inspectProject(task.projectId))
     },
+    taskBudgets: (projectId, taskId, resumeRun) => requireValue(remote.taskBudgets(projectId, taskId, resumeRun)),
     previewRunInput: request => requireValue(remote.previewRunInput(request)),
     startRun(task, input) {
       return source.mutate(async () => { await requireValue(remote.startRun({ ...taskCommand(task), ...input })) })

@@ -71,6 +71,8 @@ kind: "package-reference"
 
 准备请求只检查来源与就绪状态，不消耗名额。分发会原子预留，并在调用下一个处理器前立即提交。普通请求触及 execute 保留名额时返回 `LOCAL_REQUEST_BUDGET_EXECUTE_RESERVED`；预算用尽时返回 `LOCAL_REQUEST_BUDGET_EXHAUSTED`。委托前观察到取消或规则撤销，会记录取消并释放本地名额。委托后的结果及下游拒绝会保守保留占用。插件卸载先取消拥有的传输，再等待回执写入完成并关闭存储。整机退出使用启动器等待的 `app-boot/before-dispose` 阶段；嵌入方调用 app-boot 的 `disposeApplication`。实时规则修改会阻止尚未分发的预留；已委托请求保留其结果。
 
+读取持久化预算时，可用 `chargedRequestCount` 核对当前配置并统计派发前取消以外的全部回执。记录尚未创建时已用次数为零。
+
 -----
 
 <a id="understand-the-implementation"></a>

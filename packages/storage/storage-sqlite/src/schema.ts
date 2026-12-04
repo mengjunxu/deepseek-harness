@@ -7,9 +7,9 @@
  */
 
 import { DatabaseSync } from 'node:sqlite'
-import { mkdir, open } from 'node:fs/promises'
+import { mkdir, open, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { StorageError } from '@deepseek-ai/dsh-storage'
+import { StorageError, UNIT_NAME_RE } from '@deepseek-ai/dsh-storage'
 
 /**
  * The on-disk physical layout version, stored in `PRAGMA user_version`.
@@ -116,4 +116,35 @@ function configureDatabase(db: DatabaseSync, path: string, journalMode: JournalM
  */
 export function recordTableName(unit: string, table: string): string {
   return `u_${unit}_${table}`
+}
+
+/**
+ * Read one record in a consistent SQLite snapshot without creating the file, unit or table.
+ * @param path - private on-disk database used by the writer.
+ * @param unit - declared storage unit and supported version.
+ * @param table - declared table name.
+ * @param key - record identity.
+ * @returns parsed JSON, or undefined when the database, unit or record has yet to be created.
+ */
+export async function readSqliteRecord(path: string, unit: { name: string; version: number },
+  table: string, key: string): Promise<unknown> {
+  if (!UNIT_NAME_RE.test(unit.name) || !UNIT_NAME_RE.test(table)) throw new Error('Invalid SQLite unit or table name')
+  try { await stat(path) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
+  const db = new DatabaseSync(path, { readOnly: true })
+  try {
+    db.exec('BEGIN')
+    if (db.prepare('PRAGMA user_version').get()?.user_version !== STORAGE_SQLITE_SCHEMA_VERSION) {
+      throw new StorageError('version-mismatch', 'Incompatible SQLite database version')
+    }
+    const stored = db.prepare('SELECT version FROM units WHERE name = ?').get(unit.name)
+    if (!stored) return undefined
+    if (stored.version !== unit.version) throw new StorageError('version-mismatch', 'Incompatible SQLite unit version')
+    const row = db.prepare(`SELECT value FROM "${recordTableName(unit.name, table)}" WHERE key = ?`).get(key)
+    if (!row) return undefined
+    if (typeof row.value !== 'string') throw new StorageError('malformed-medium', 'Invalid SQLite record')
+    return JSON.parse(row.value)
+  } finally { db.close() }
 }

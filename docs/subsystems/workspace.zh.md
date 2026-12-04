@@ -349,6 +349,15 @@ async prepareWorkspace(owner: RuntimeBinding, plan?: TaskWorkspacePlan): Promise
 @Remote setProjectMemory(projectId: ProjectId, expectedRevision: number, text: string): Promise<TaskboardProjectMemory>
 
 /**
+ * Read the current task budget totals before an operator authorizes a Run.
+ * @param projectId - owning project.
+ * @param taskId - task selected for launch.
+ * @param resumeRun - previous Run whose SDK profile will be reused, or null for a fresh Session.
+ * @returns independent repair and SDK request totals. Reading neither reserves capacity nor admits a Run.
+ */
+@Remote async taskBudgets(projectId: ProjectId, taskId: TaskId, resumeRun: TaskRunId | null): Promise<TaskBudgetView>
+
+/**
  * Prepare the exact new SDK message without queuing or opening a Session.
  * @param request - task version, route, predecessor, selected text and artifact references.
  * @returns the input, recovery point, budget and confirmation digest when the message fits.

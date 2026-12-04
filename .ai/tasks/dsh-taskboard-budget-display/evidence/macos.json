@@ -1,0 +1,29 @@
+{
+  "checked_at": "2026-12-04T10:04:07+08:00",
+  "platform": "macOS",
+  "profile": "built Web with local model fixture",
+  "observations": [
+    "SDK task request budget 0/1 before first dispatch and 1/1 after Host restart",
+    "Exhausted task denied in a fresh Session; separate task had its own allowance",
+    "Configured task repair budget displayed 0/2; absent SDK request policy displayed unconfigured"
+  ],
+  "checks": {
+    "build": "passed",
+    "typecheck": "passed",
+    "focused_owner_tests": 98,
+    "request_budget_preview_tests": 1,
+    "request_budget_preview_branch_coverage_percent": 100,
+    "built_web_filtered_tests_passed": 1,
+    "doc_sync_gates_passed": 42,
+    "lint_contracts_ready": "passed",
+    "duplication": "failed on two existing clones in unchanged files"
+  },
+  "sha256": {
+    "packages/api/taskboard-controller/src/request-budget.ts": "b56bb133394898051490fcf9c6929df6cddeabc88d44df930e1df9d336ec5df5",
+    "packages/api/taskboard-controller/lib/index.js": "d0817a7cf0e5cd4644fc52ad4c372e1c0f39d2a17808b57eeb6af0970cf0363e",
+    "packages/client/ui-taskboard/src/client/RunPanel.tsx": "7958d00058fd6c436c95337fc5059b9c89cc32bb89841840a2ccab8450c7903a",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "d22fb61a00eae92ef1c9a0ec014de64dc30f5f3a7650c595cc39dccfbd9dd58b",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "9396faef3487f3ed7657711415e63c6133c58699cd88a7301f634976eae48b5f",
+    "pnpm-lock.yaml": "eaad8ed3399c64c321b3484def15be46e03c00c56c5e74974ecff0ce793e5947"
+  }
+}

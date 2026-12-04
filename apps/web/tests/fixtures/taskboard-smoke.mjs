@@ -745,14 +745,30 @@ async function verifyDisconnect(rpc, projectId, confirmation) {
 async function verifyTaskBudget(projectId, confirmation) {
   const first = await createStartRequest(server.rpc, projectId, confirmation, 'Use one model request from the task allowance')
   const { taskId } = first
+  const budget = (target = taskId, resumeRun = null) => server.rpc('taskBudgets', { projectId, taskId: target, resumeRun })
+  const policyFile = join(root, 'task-budget.yml')
+  const policyText = await readFile(policyFile, 'utf8')
+  await writeFile(policyFile, '[]')
+  assert.deepEqual(await budget(), { repairs: { limit: 2, used: 0 }, sdkRequests: null })
+  await writeFile(policyFile, policyText.replace('maxRequests: 1', 'maxRequests: !!js "1"'))
+  assert.equal((await budget()).sdkRequests, 'unavailable')
+  await writeFile(policyFile, policyText)
+  assert.deepEqual(await budget(), { repairs: { limit: 2, used: 0 }, sdkRequests: { limit: 1, used: 0 } })
+  await assert.rejects(stat(join(root, 'requests.db')), { code: 'ENOENT' })
   const { runId } = await server.rpc('startRun', { request: first })
   const started = await pollRun(server.rpc, projectId, taskId, run => run.state === 'finished' || run.state === 'failed')
   assert.equal(started.state, 'finished', JSON.stringify(started.sdkFailure))
   assert.equal(modelRequests.length, 1)
   await server.stop()
   server = await boot(true)
+  assert.deepEqual((await budget(taskId, runId)).sdkRequests, { limit: 1, used: 1 })
   const { task } = await server.rpc('detail', { projectId, taskId })
   const planned = await server.rpc('planTask', { request: { projectId, taskId, commandId: randomUUID(), expectedVersion: task.version } })
+  const { inspectTaskBudgetPage } = await import('./taskboard-browser.mjs')
+  await inspectTaskBudgetPage(server.url, server.cookie, async () => {
+    await writeFile(policyFile, '[]')
+  })
+  await writeFile(policyFile, policyText)
   await server.rpc('startRun', { request: {
     ...first, commandId: randomUUID(), expectedVersion: planned.version, previousRun: runId,
     confirmation: await server.rpc('inspectProject', { projectId }),
@@ -762,10 +778,11 @@ async function verifyTaskBudget(projectId, confirmation) {
   assert.deepEqual(refused.sdkFailure, { code: 'LOCAL_REQUEST_BUDGET_EXHAUSTED' })
   assert.equal(modelRequests.length, 1)
   const separate = await createStartRequest(server.rpc, projectId, confirmation, 'A separate Task has its own allowance')
+  assert.deepEqual((await budget(separate.taskId)).sdkRequests, { limit: 1, used: 0 })
   await server.rpc('startRun', { request: separate })
   await pollRun(server.rpc, projectId, separate.taskId, run => run.state === 'finished')
   assert.equal(modelRequests.length, 2)
-  return { separateSessions: true, exhaustedAcrossRestart: true, separateTaskAdmitted: true, modelRequests: 2 }
+  return { budgetDialog: true, separateSessions: true, exhaustedAcrossRestart: true, separateTaskAdmitted: true, modelRequests: 2 }
 }
 
 async function verifyTaskTools(rpc, projectId, confirmation) {
@@ -2279,7 +2296,7 @@ const model = createServer(async (request, response) => {
 async function writeExecutionPatch(modelEndpoint, patches = [], testPlugin) {
   const overlay = [{
     id: 'taskboard-controller',
-    config: { worktreeRoot: join(root, 'worktrees'), ...(parallel ? { maxParallelRuns: 2 } : {}), ...(forceTimeout ? { stopTimeoutMs: 1_200 } : {}), execution: {
+    config: { worktreeRoot: join(root, 'worktrees'), ...(taskBudgetProbe && { maxRepairRunsPerTask: 2 }), ...(parallel ? { maxParallelRuns: 2 } : {}), ...(forceTimeout ? { stopTimeoutMs: 1_200 } : {}), execution: {
       reference: 'fixture', sessionRoot: join(root, 'sessions'), provider: 'deepseek-official', model: 'deepseek-v4-pro',
       dispatch: modelEndpoint !== undefined,
       ...(native && { nativeExecutors: { [nativeExecutor]: native.overlay, ...(nextNative && { [nextExecutor]: nextNative.overlay }) } }),

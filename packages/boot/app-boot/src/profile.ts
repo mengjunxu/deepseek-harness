@@ -640,6 +640,16 @@ export function resolveBundleDir(
   )
 }
 
+function shippedProfile(binName: string, name: string): ProfileTemplate {
+  const template = PROFILE_TEMPLATES[name]
+  if (template === undefined) {
+    throw new Error(
+      `${binName}: profile ${JSON.stringify(name)} does not exist; create it with 'dsh plugin --profile ${name} add <package>'`,
+    )
+  }
+  return template
+}
+
 /**
  * Load an already initialized profile directory without resolving it through
  * the shared Harness home. This is used by application-owned profiles whose
@@ -649,17 +659,17 @@ export function resolveBundleDir(
  * @param binName - the diagnostic prefix on thrown errors.
  * @param dir - absolute profile package directory.
  * @param installAnchor - absolute path of the owning dsh app's package.json.
- * @param options - `userLayer: false` skips reading `cordis.patch.yml`.
+ * @param options - `userLayer: false` skips user patches. `initialTemplate` selects shipped bundles before manifest creation.
  * @returns the successfully loaded bundle layers and optional user patch layer.
  */
 export function loadProfileDirectory(
   binName: string,
   dir: string,
   installAnchor: string,
-  options: { userLayer?: boolean } = {},
+  options: { userLayer?: boolean; initialTemplate?: string } = {},
 ): Profile {
-  const manifest = readProfileManifest(binName, dir)
-  const bundles = manifest.dsh?.profile?.bundles ?? []
+  const bundles = options.initialTemplate === undefined ? readProfileManifest(binName, dir).dsh?.profile?.bundles ?? []
+    : shippedProfile(binName, options.initialTemplate).bundles
   const layers: ProfileLayer[] = []
   const skippedBundles: SkippedBundle[] = []
   const exemptions = bundles.length === 0 ? {} : readProfileVersionExemptions(dir)
@@ -707,13 +717,7 @@ export function loadProfile(
 ): Profile {
   const dir = resolveProfileDir(name, home)
   if (!existsSync(join(dir, 'package.json'))) {
-    const template = PROFILE_TEMPLATES[name]
-    if (template === undefined) {
-      throw new Error(
-        `${binName}: profile ${JSON.stringify(name)} does not exist; create it with 'dsh plugin --profile ${name} add <package>'`,
-      )
-    }
-    initProfile(dir, template.bundles)
+    initProfile(dir, shippedProfile(binName, name).bundles)
   }
   removeLinkProjections(dir)
   normalizeShippedProfile(name, dir, readProfileManifest(binName, dir))

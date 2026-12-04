@@ -13,7 +13,7 @@ import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '@deepsee
 import { openDatabase, recordTableName, type JournalMode } from './schema.ts'
 import { SqliteKvUnit } from './unit.ts'
 
-export { STORAGE_SQLITE_SCHEMA_VERSION, type JournalMode } from './schema.ts'
+export { readSqliteRecord, STORAGE_SQLITE_SCHEMA_VERSION, type JournalMode } from './schema.ts'
 
 /** Cordis plugin name. */
 export const name = 'storage-sqlite'

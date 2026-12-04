@@ -265,6 +265,23 @@ export function stopNativeRun(url, cookie) {
   }, false)
 }
 
+/** Check the post-restart task allowance before authorizing another SDK Session. */
+export function inspectTaskBudgetPage(url, cookie, removeSdkLimit) {
+  return withTaskboard(url, cookie, async (page, board) => {
+    await board.getByRole('button', { name: 'SDK review', exact: true }).click()
+    await board.getByRole('region', { name: 'To do', exact: true }).getByRole('button', { name: /Dispatch fixture/ }).click()
+    await board.getByRole('button', { name: 'Start run', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Start run', exact: true })
+    await expect(dialog.getByText('1 used of 1 · 0 remaining', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('0 used of 2 · 2 remaining', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await removeSdkLimit()
+    await board.getByRole('button', { name: 'Start run', exact: true }).click()
+    await expect(dialog.getByText('No task limit configured', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  })
+}
+
 /** Use the preceding Delivery as input to an explicitly confirmed Run. */
 export function queueWithDeliveryReferences(url, cookie, name) {
   return withTaskboard(url, cookie, async (page, board) => {

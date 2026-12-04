@@ -11,7 +11,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as Sqlite from '@deepseek-ai/dsh-storage-sqlite'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { Config, type BudgetRule, type RequestBudgetId } from '../src/config.ts'
-import { BudgetStore, type ReservationId } from '../src/store.ts'
+import { BudgetStore, chargedRequestCount, type ReservationId } from '../src/store.ts'
 
 const facts = { provider: 'route', model: 'm' }
 const id = () => brandString<ReservationId>(randomUUID())
@@ -94,6 +94,9 @@ it('refunds only cancelled Session attempts and retains auxiliary and crash char
   await expect(restored.reserve(selected, id(), { ...request, intent: 'execute' }))
     .rejects.toMatchObject({ code: 'LOCAL_SESSION_REQUEST_BUDGET_EXHAUSTED' })
   await restored.reserve(selected, id(), { ...request, sessionId: session('other') })
+  expect(chargedRequestCount(selected, undefined)).toBe(0)
+  expect(chargedRequestCount(selected, persisted())).toBe(2)
+  expect(() => chargedRequestCount(rule(0, 0), persisted())).toThrow(/different persisted limits/)
   expect(persisted().requests).toMatchObject({ [cancelled]: { state: 'cancelled' }, [abandoned]: { state: 'reserved' } })
 })
 

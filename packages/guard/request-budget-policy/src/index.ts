@@ -7,6 +7,8 @@ import { Config, type Options } from './config.ts'
 import { BudgetStore } from './store.ts'
 import { BudgetRuntime, findRule } from './runtime.ts'
 
+export { budgetDomain, chargedRequestCount } from './store.ts'
+export { findRule } from './runtime.ts'
 export { Config } from './config.ts'
 export type { Options, RequestBudget, RequestBudgetId } from './config.ts'
 

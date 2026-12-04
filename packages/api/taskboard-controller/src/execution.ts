@@ -46,6 +46,14 @@ function taskFor(tx: Tx, owner: Pick<RuntimeBinding, 'projectId' | 'taskId'>): T
   return task
 }
 
+function claimedRepairs(tx: Tx, task: TaskRecord): number {
+  return task.activity.filter((entry) => {
+    if (entry.action !== 'run-requested' || !entry.runId) return false
+    const run = tx.get('runs', brandString<TaskRunId>(entry.runId))
+    return run !== undefined && run.generation !== null && run.input.reviewFeedback !== null
+  }).length
+}
+
 function fingerprint(value: object): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
@@ -165,6 +173,18 @@ export class TaskExecutions {
    */
   constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1,
     private readonly maxRepairRunsPerTask?: number) {}
+
+  /**
+   * Count claimed repairs in the same persisted task history used at admission.
+   * @param owner - task and its owning project.
+   * @returns the configured limit and charged repairs, or null when uncapped.
+   */
+  repairBudget(owner: Pick<TaskCommand, 'projectId' | 'taskId'>): Promise<{ limit: number; used: number } | null> {
+    return this.domain.transaction((tx) => {
+      const task = taskFor(tx, owner)
+      return this.maxRepairRunsPerTask === undefined ? null : { limit: this.maxRepairRunsPerTask, used: claimedRepairs(tx, task) }
+    })
+  }
 
   /**
    * Read a Run only while its recorded lease still belongs to the caller.
@@ -597,12 +617,7 @@ export class TaskExecutions {
       const delivery = previous && latestDeliveryId ? tx.get('deliveries', latestDeliveryId) : undefined
       const priorReview = task.lastReview ? tx.get('reviews', task.lastReview) : undefined
       if (priorReview?.verdict === 'return' && this.maxRepairRunsPerTask !== undefined) {
-        const used = task.activity.filter((entry) => {
-          if (entry.action !== 'run-requested' || !entry.runId) return false
-          const earlier = tx.get('runs', brandString<TaskRunId>(entry.runId))
-          return earlier !== undefined && earlier.generation !== null && earlier.input.reviewFeedback !== null
-        }).length
-        if (used >= this.maxRepairRunsPerTask) throw new Error('task repair Run limit reached')
+        if (claimedRepairs(tx, task) >= this.maxRepairRunsPerTask) throw new Error('task repair Run limit reached')
       }
       const run: SavedTaskRun = { admission: request, generation: null, admissionFingerprint: hash, taskRevision: task.task.revision,
         ...previous && { previousCheckpoint: precedingCheckpoint(previous, delivery) },

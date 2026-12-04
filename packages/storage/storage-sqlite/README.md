@@ -56,6 +56,8 @@ Two fields: the database path and the journal mode. `:memory:` opens an in-proce
 
 Missing directories and database files are created owner-only (`0o700`/`0o600`); an existing database keeps its modes. A unit whose stored format version differs from its descriptor rejects `version-mismatch`, and a database stamped with a physical layout version other than the current one rejects outright — no migration, pre-release stance. Failures carry stable `StorageError` codes, and writes are durable once resolved.
 
+Use `readSqliteRecord` to read one JSON record in a read-only transaction from another process. Missing files, units and keys return undefined. An incompatible database or unit version rejects the read.
+
 -----
 
 <a id="understand-the-implementation"></a>

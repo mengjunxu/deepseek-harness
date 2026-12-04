@@ -786,6 +786,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TaskActivityCursor: 'workspace.md',
   TaskActivityPage: 'workspace.md',
   TaskRunInputSnapshot: 'workspace.md',
+  TaskBudgetView: 'workspace.md',
   TaskRunInputPreview: 'workspace.md',
   TaskRunHistoryExcerpt: 'workspace.md',
   TaskRunPreviewRequest: 'workspace.md',

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { KvUnit } from '@deepseek-ai/dsh-storage'
-import { Config, SqliteStorageBackend } from '../src/index.ts'
+import { Config, readSqliteRecord, SqliteStorageBackend } from '../src/index.ts'
 
 const descriptor = { name: 'atomic_budget', version: 1, tables: ['records'], hasGlobal: false }
 
@@ -48,6 +48,29 @@ it('reads the latest committed value through independently opened owners and sur
   await first.close(); await second.close()
   const restored = await open()
   expect((await restored.loadAll()).tables['records']).toEqual({ shared: 3, ['__proto__']: null })
+})
+
+it('reads a single committed external record without creating missing data or accepting another version', async () => {
+  const { open, path } = await fixture()
+  const read = (key: string) => readSqliteRecord(path, descriptor, 'records', key)
+  expect(await read('missing')).toBeUndefined()
+  const unit = await open()
+  expect(await read('missing')).toBeUndefined()
+  expect(await readSqliteRecord(path, { name: 'other', version: 1 }, 'records', 'shared')).toBeUndefined()
+  await unit.putRecord('records', 'shared', { used: 1 })
+  expect(await read('shared')).toEqual({ used: 1 })
+  await expect(readSqliteRecord(path, { ...descriptor, version: 2 }, 'records', 'shared')).rejects.toThrow('unit version')
+  await expect(readSqliteRecord(path, descriptor, 'invalid name', 'shared')).rejects.toThrow('Invalid SQLite')
+  const db = new DatabaseSync(path)
+  await expect(readSqliteRecord(path + '\0', descriptor, 'records', 'shared')).rejects.toMatchObject({ code: 'ERR_INVALID_ARG_VALUE' })
+  try {
+    db.exec('DROP TABLE u_atomic_budget_records')
+    db.exec('CREATE TABLE u_atomic_budget_records (key TEXT PRIMARY KEY, value BLOB)')
+    db.exec("INSERT INTO u_atomic_budget_records VALUES ('shared', X'01')")
+    await expect(read('shared')).rejects.toThrow('Invalid SQLite record')
+    db.exec('PRAGMA user_version = 2')
+  } finally { db.close() }
+  await expect(read('shared')).rejects.toThrow('database version')
 })
 
 it('deletes existing or absent records and rolls back callback or serialization failures', async () => {

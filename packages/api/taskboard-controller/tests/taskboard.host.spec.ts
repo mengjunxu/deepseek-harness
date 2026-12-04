@@ -124,6 +124,7 @@ it('counts only claimed repair Runs against the task limit after restart', async
   const queued = await f.service.executions.enqueue(canceled, await f.service.planWorkspace(projectId, canceled.runId, workspace))
   const cancel = await f.service.cancelQueuedRun({ projectId, taskId, runId: canceled.runId, commandId: commandId(),
     expectedVersion: queued.version })
+  expect(await f.service.executions.repairBudget({ projectId, taskId })).toEqual({ limit: 1, used: 0 })
   const claimed = repair('first-repair', cancel.version, runId)
   const run = await f.service.executions.admit(claimed)
   expect(await f.service.executions.admit(claimed)).toEqual(run)
@@ -131,6 +132,9 @@ it('counts only claimed repair Runs against the task limit after restart', async
     'failed', 'Repair failed during preparation')
   await f.close()
   const { service } = await f.open()
+  const view = await service.taskBudgets(projectId, taskId, null)
+  expect(view.repairs).toEqual({ limit: 1, used: 1 })
+  await expect(service.taskBudgets(brandString<ProjectId>(randomUUID()), taskId, null)).rejects.toThrow('task outside project')
   const blocked = service.detail(projectId, taskId)!
   const plan = await service.planTask({ projectId, taskId, commandId: commandId(), expectedVersion: blocked.task.version })
   await expect(service.executions.admit(repair('over-budget', plan.version, claimed.runId))).rejects.toThrow('task repair Run limit reached')

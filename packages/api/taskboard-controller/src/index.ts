@@ -17,6 +17,7 @@ import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { LlmError } from '@deepseek-ai/dsh-llm'
+import { inspectRequestBudget, taskBudgetId } from './request-budget.ts'
 import { RunStops } from './stop.ts'
 import { TeamAccounts, requireEditor, type MemberProof } from './team.ts'
 import { teamRoute } from './team-http.ts'
@@ -39,7 +40,7 @@ import type {
   TaskCommand, TaskRelations, TaskCommentCommand, TaskDeliveryDetail, TaskDetail, TaskId,
   TaskInteractionReply, TaskOrderCommand, TaskPendingInteraction, TaskReceipt, TaskRequirements, TaskRequirementsCommand,
   ModelReviewAttempt, ModelReviewCommand, RunInputEvidence, TaskReviewCommand, RunTaskSpec, TaskRunInputSnapshot,
-  NativeTaskExecutor, TaskRunSummary, TaskStartCommand, TaskStartReceipt, TaskStopCommand, TaskView, WorkspaceInspection,
+  NativeTaskExecutor, TaskBudgetView, TaskRunSummary, TaskStartCommand, TaskStartReceipt, TaskStopCommand, TaskView, WorkspaceInspection,
   TaskboardCard, TaskboardExecutionRoute, TaskboardInbox, TaskboardProjectMemory, TaskboardRestore, TaskboardSdkRoute,
   TaskRunInputPreview, TaskRunPreviewRequest,
 } from './types.ts'
@@ -453,7 +454,7 @@ export default class TaskboardController extends TypertRemoteService {
           }
           return {
             cwd: session.workspace, dshHome: session.home, provider: config.provider, model: config.model,
-            env: { ...scrubbedParentEnv(), ...config.env, DSH_TASKBOARD_REQUEST_BUDGET_ID: `taskboard/${projectId}/${taskId}` },
+            env: { ...scrubbedParentEnv(), ...config.env, DSH_TASKBOARD_REQUEST_BUDGET_ID: taskBudgetId(projectId, taskId) },
             ...(run.admission.authorization?.retainCodelyHistory && { codelyHistory: resumeCodelyHistory ?? 'retain' as const }),
             ...(resumeNativeThread && { resumeNativeThread }),
             ...(run.admission.authorization?.persistNativeThread && { persistNativeThread: true as const }),
@@ -619,6 +620,29 @@ export default class TaskboardController extends TypertRemoteService {
     if (home !== join(config.sessionRoot, sessionId)) throw new Error('previous Run Session is outside the configured storage')
     const source = await readPriorRunHistory(previous, this.lifetime.signal)
     return retainRunHistory(input, source, previous.admission.runId, maxBytes)
+  }
+
+  /**
+   * Read the current task budget totals before an operator authorizes a Run.
+   * @param projectId - owning project.
+   * @param taskId - task selected for launch.
+   * @param resumeRun - previous Run whose SDK profile will be reused, or null for a fresh Session.
+   * @returns independent repair and SDK request totals. Reading neither reserves capacity nor admits a Run.
+   */
+  @Remote
+  async taskBudgets(projectId: ProjectId, taskId: TaskId, resumeRun: TaskRunId | null): Promise<TaskBudgetView> {
+    const repairs = await this.executions.repairBudget({ projectId, taskId })
+    const config = this.executionConfig
+    if (!config) return { repairs, sdkRequests: null }
+    const session = resumeRun === null ? undefined : this.priorRun(projectId, taskId, resumeRun).admission.session
+    if (session && session.home !== join(config.sessionRoot, session.sessionId)) throw new Error('prior Session home changed')
+    try {
+      return { repairs, sdkRequests: await inspectRequestBudget(config, taskBudgetId(projectId, taskId), session?.home) }
+    } catch (error) {
+      // Unreadable policy files or receipts leave the SDK total unknown; repair history remains available.
+      this.ctx.logger.debug('Taskboard SDK request budget could not be inspected: %s', error instanceof Error ? error.name : 'error')
+      return { repairs, sdkRequests: 'unavailable' }
+    }
   }
 
   /**

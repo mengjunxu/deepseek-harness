@@ -56,6 +56,8 @@ kind: "package-reference"
 
 缺失的目录与数据库文件会以仅所有者可访问的权限创建（`0o700`／`0o600`）；已有数据库保持其既有模式。已存格式版本与描述符不同的单元拒绝 `version-mismatch`，盖有非当前物理布局版本的数据库会直接拒绝——不做迁移，预发布立场。失败携带稳定的 `StorageError` 代码，写入操作完成后即已持久化。
 
+使用 `readSqliteRecord` 可从另一进程的数据库中以只读事务读取一条 JSON 记录。文件、存储单元或键不存在时返回 undefined，数据库或单元版本不兼容时拒绝读取。
+
 -----
 
 <a id="understand-the-implementation"></a>

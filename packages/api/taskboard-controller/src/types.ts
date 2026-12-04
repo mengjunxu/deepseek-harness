@@ -309,6 +309,12 @@ export interface TaskRunHistoryExcerpt {
   conversation: { role: 'user' | 'assistant'; text: string }[]
 }
 
+/** Point-in-time task allowances. An unavailable SDK ledger cannot establish a balance. */
+export interface TaskBudgetView {
+  repairs: { limit: number; used: number } | null
+  sdkRequests: { limit: number; used: number } | null | 'unavailable'
+}
+
 /** Exact new SDK input and its budget before queue admission. */
 export interface TaskRunInputPreview {
   /** Null when the message exceeds the budget. */

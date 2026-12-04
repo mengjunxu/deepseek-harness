@@ -198,7 +198,9 @@ it('reconciles the committed Session after the SDK event stream disconnects', as
 it('shares one Task model budget across fresh SDK Sessions and Host restart', async () => {
   const probe = fileURLToPath(new URL('./fixtures/taskboard-smoke.mjs', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [probe, '--task-budget'], { timeout: 100_000 })
-  expect(JSON.parse(stdout)).toEqual({ separateSessions: true, exhaustedAcrossRestart: true, separateTaskAdmitted: true, modelRequests: 2 })
+  expect(JSON.parse(stdout)).toEqual({
+    budgetDialog: true, separateSessions: true, exhaustedAcrossRestart: true, separateTaskAdmitted: true, modelRequests: 2,
+  })
 })
 
 it('binds task tools to the live Run and rejects extra scope and stale writes', async () => {

@@ -3209,6 +3209,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the committed memory revision and text.',
       },
       {
+        signature: '@Remote async taskBudgets(projectId: ProjectId, taskId: TaskId, resumeRun: TaskRunId | null): Promise<TaskBudgetView>',
+        description: 'Read the current task budget totals before an operator authorizes a Run.',
+        parameters: [{ name: 'projectId', description: 'owning project.' }, { name: 'taskId', description: 'task selected for launch.' }, { name: 'resumeRun', description: 'previous Run whose SDK profile will be reused, or null for a fresh Session.' }],
+        returns: 'independent repair and SDK request totals. Reading neither reserves capacity nor admits a Run.',
+      },
+      {
         signature: '@Remote async previewRunInput(request: TaskRunPreviewRequest): Promise<TaskRunInputPreview>',
         description: 'Prepare the exact new SDK message without queuing or opening a Session.',
         parameters: [{ name: 'request', description: 'task version, route, predecessor, selected text and artifact references.' }],
@@ -8044,6 +8050,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TaskboardSdkRoute {\n    provider: string;\n    model: string;\n}',
   },
   {
+    name: 'TaskBudgetView',
+    declaration: 'export interface TaskBudgetView {\n    repairs: {\n        limit: number;\n        used: number;\n    } | null;\n    sdkRequests: {\n        limit: number;\n        used: number;\n    } | null | \'unavailable\';\n}',
+  },
+  {
     name: 'TaskCommand',
     declaration: 'export interface TaskCommand {\n    commandId: CommandId;\n    projectId: ProjectId;\n    taskId: TaskId;\n    expectedVersion: number;\n}',
   },
@@ -8061,7 +8071,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskExecutions',
-    declaration: 'export class TaskExecutions {\n    constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1, private readonly maxRepairRunsPerTask?: number);\n    active(owner: RuntimeBinding): Promise<TaskRun>;\n    activeRuns(): Promise<{\n        owner: RuntimeBinding;\n        run: TaskRun;\n    }[]>;\n    bindProcessScope(owner: RuntimeBinding, evidence: RunProcessScope): Promise<void>;\n    disconnectedHost(owner: RuntimeBinding): Promise<void>;\n    inspectForTool(owner: RuntimeBinding): Promise<{\n        title: string;\n        description: string;\n        constraints?: string;\n        riskLevel?: TaskRiskLevel;\n        workflow?: TaskWorkflow;\n        milestone?: number;\n        acceptance: string[];\n        revision: number;\n        version: number;\n    }>;\n    recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun[\'nativeActivity\']>, checkpoint?: TaskRun[\'nativeCheckpoint\'] | TaskRun[\'codelyCheckpoint\']): Promise<void>;\n    recordToolUpdate(owner: RuntimeBinding, request: {\n        id: CommandId;\n        expectedVersion: number;\n        action: \'commented\' | \'run-progress\' | \'run-blocked\';\n        text: string;\n    }): Promise<TaskReceipt>;\n    submitDelivery(owner: RuntimeBinding, id: CommandId, submission: DeliverySubmission): Promise<TaskReceipt>;\n    claimProjectScript(owner: RuntimeBinding, id: CommandId, sourceSnapshot: string): Promise<{\n        script: ProjectScript;\n        directory: string;\n    } | null>;\n    recor /* …truncated — full shape in source */',
+    declaration: 'export class TaskExecutions {\n    constructor(private readonly domain: Domain<typeof taskboardDomain>, private readonly maxParallelRuns = 1, private readonly maxRepairRunsPerTask?: number);\n    repairBudget(owner: Pick<TaskCommand, \'projectId\' | \'taskId\'>): Promise<{\n        limit: number;\n        used: number;\n    } | null>;\n    active(owner: RuntimeBinding): Promise<TaskRun>;\n    activeRuns(): Promise<{\n        owner: RuntimeBinding;\n        run: TaskRun;\n    }[]>;\n    bindProcessScope(owner: RuntimeBinding, evidence: RunProcessScope): Promise<void>;\n    disconnectedHost(owner: RuntimeBinding): Promise<void>;\n    inspectForTool(owner: RuntimeBinding): Promise<{\n        title: string;\n        description: string;\n        constraints?: string;\n        riskLevel?: TaskRiskLevel;\n        workflow?: TaskWorkflow;\n        milestone?: number;\n        acceptance: string[];\n        revision: number;\n        version: number;\n    }>;\n    recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun[\'nativeActivity\']>, checkpoint?: TaskRun[\'nativeCheckpoint\'] | TaskRun[\'codelyCheckpoint\']): Promise<void>;\n    recordToolUpdate(owner: RuntimeBinding, request: {\n        id: CommandId;\n        expectedVersion: number;\n        action: \'commented\' | \'run-progress\' | \'run-blocked\';\n        text: string;\n    }): Promise<TaskReceipt>;\n    submitDelivery(owner: RuntimeBinding, id: CommandId, submission: DeliverySubmission): Promise<TaskReceipt>;\n    claimProjectScript(owner: RuntimeBin /* …truncated — full shape in source */',
   },
   {
     name: 'TaskInputMaterial',

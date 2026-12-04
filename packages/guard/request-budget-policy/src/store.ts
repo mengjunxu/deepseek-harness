@@ -46,6 +46,23 @@ function sameDefinition(a: State['definition'], b: State['definition']): boolean
   return a.usageSource === b.usageSource && a.maxRequests === b.maxRequests
     && a.reserveExecuteRequests === b.reserveExecuteRequests && a.maxRequestsPerSession === b.maxRequestsPerSession
 }
+function chargedReceipts(state: State) {
+  return Object.values(state.requests).filter(receipt => receipt.state !== 'cancelled')
+}
+
+/**
+ * Project the total shared charge using the same receipt states and definition as admission.
+ * @param rule - active configured allowance.
+ * @param raw - one persisted budget record, or undefined before the first SDK starts.
+ * @returns charged requests including unsettled reservations. Conflicting or invalid records throw.
+ */
+export function chargedRequestCount(rule: BudgetRule, raw: unknown): number {
+  if (raw === undefined) return 0
+  const state = stateSchema.parse(raw)
+  assertDefinition(sameDefinition(state.definition, definition(rule)))
+  return chargedReceipts(state).length
+}
+
 function sameRequest(a: RequestFacts, b: RequestFacts): boolean {
   return a.provider === b.provider && a.model === b.model && a.intent === b.intent
     && a.sessionId === b.sessionId && a.purpose === b.purpose
@@ -113,7 +130,7 @@ export class BudgetStore {
           'LOCAL_REQUEST_BUDGET_TRANSITION')
         return state
       }
-      const charged = Object.values(state.requests).filter(receipt => receipt.state !== 'cancelled')
+      const charged = chargedReceipts(state)
       if (expected.maxRequestsPerSession !== undefined
         && charged.filter(receipt => receipt.request.sessionId === request.sessionId).length >= expected.maxRequestsPerSession) {
         throw new BudgetError('Local request budget for this Session is exhausted', 'LOCAL_SESSION_REQUEST_BUDGET_EXHAUSTED')

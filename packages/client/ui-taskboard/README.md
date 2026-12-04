@@ -54,6 +54,8 @@ To validate a named package script, choose **Custom npm script** or **Custom pnp
 
 Select a **To do** task to confirm a folder and queue a Run. **Execution settings** shows the configured SDK route. The Run section shows progress, connection state and stop controls. **Needs your response** opens the task whose Run is awaiting an answer or tool approval.
 
+The start dialog shows the task repair limit and, for the SDK executor, the task request limit. Each configured total shows used and remaining counts. Reopen the dialog to refresh them.
+
 Open **Task relationships** in a task’s detail to choose its parent and prerequisites. To run once after the prerequisites are accepted, select **New worktree**, check the single-run authorization and queue the Run. Cancel it from the Run section while it is waiting.
 
 Open a delivery to inspect its verification evidence and file changes. A reviewed delivery shows the human decision and its time, feedback and waiver reasons. Accept a delivery after recording any required waiver reasons, or return it with feedback for the next Run. Dragging a reviewable task into **Done** opens its delivery review. Project checks show their status, observation time, and exit code or reason when available. Select **Download review summary** for a local JSON file containing evidence counts, reported risk and project check outcomes for that delivery. When the Host offers a review model, **Request model review** sends that summary to the displayed route. The delivery page shows each attempt and the returned assessment. The operator can still accept or return the delivery.

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from
 import { Button, Checkbox, Modal, Pill, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   DeliveryArtifactReference, DeliveryId, NativeTaskExecutor, ProjectId, TaskboardExecutionRoute, TaskboardSdkRoute,
-  RunInputEvidence, TaskDeliveryDetail, TaskDetail, TaskId,
+  RunInputEvidence, TaskBudgetView, TaskDeliveryDetail, TaskDetail, TaskId,
   TaskRunCheckpoint, TaskRunAuthorization, TaskRunId, RunTaskSpec, TaskRunSummary, TaskboardProjectMemory,
   TaskRunInputPreview, TaskRunInputSnapshot, TaskRunPreviewRequest, TaskStartCommand, TaskView, WorkspaceInspection,
 } from '@deepseek-ai/dsh-api-taskboard-controller/types'
@@ -22,6 +22,7 @@ function routeLabel(route: TaskboardSdkRoute, executor: 'dsh-sdk' | NativeTaskEx
 
 /** Browser actions over the deployed Taskboard run controller. */
 export interface RunActions {
+  taskBudgets: (projectId: ProjectId, taskId: TaskId, resumeRun: TaskRunId | null) => Promise<TaskBudgetView>
   downloadRunSpec: (spec: RunTaskSpec) => Promise<boolean>
   getDelivery: (task: TaskView, id: DeliveryId) => Promise<TaskDeliveryDetail>
   getRunSpec: (projectId: ProjectId, taskId: TaskId, runId: TaskRunId) => Promise<RunTaskSpec>
@@ -34,6 +35,40 @@ export interface RunActions {
   stopRun: (task: TaskView, runId: TaskRunId, force: boolean) => Promise<boolean>
   cancelRun: (task: TaskView, runId: TaskRunId) => Promise<boolean>
   recheckRun: (task: TaskView, runId: TaskRunId) => Promise<boolean>
+}
+
+function TaskBudgets({ task, resumeRun, sdk, read, t }: {
+  task: TaskView
+  resumeRun: TaskRunId | null
+  sdk: boolean
+  read: RunActions['taskBudgets']
+  t: Translate
+}) {
+  const [view, setView] = useState<TaskBudgetView | null>()
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let current = true
+    void read(task.projectId, task.id, resumeRun).then((value) => {
+      if (current) setView(value)
+    }, () => { if (current) setView(null) })
+    return () => { current = false }
+  }, [task.projectId, task.id, resumeRun, read, attempt])
+  function amount(value: TaskBudgetView['sdkRequests'] | undefined) {
+    if (view === undefined) return t('loading')
+    if (value === null) return t('budgetUnconfigured')
+    if (!value || value === 'unavailable') return t('budgetUnavailable')
+    return t('budgetCounts', { used: value.used, limit: value.limit, remaining: Math.max(0, value.limit - value.used) })
+  }
+  return <>
+    <dl className={css.facts}>
+      {sdk && <><dt>{t('sdkRequestBudget')}</dt><dd>{amount(view?.sdkRequests)}</dd></>}
+      <dt>{t('repairBudget')}</dt><dd>{amount(view?.repairs)}</dd>
+    </dl>
+    {(view === null || (sdk && view?.sdkRequests === 'unavailable')) && <Button variant="ghost" size="sm" onClick={() => {
+      setView(undefined)
+      setAttempt(n => n + 1)
+    }}>{t('retry')}</Button>}
+  </>
 }
 
 function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
@@ -403,6 +438,8 @@ function StartRunDialog({ task, previous, delivery, milestone, route, defaultExe
           label={t(executor === 'codex' ? 'retainCodexThread' : 'retainCodelyHistory')} />}
         {executor !== 'dsh-sdk' && <p>{t('nativePolicy')}</p>}
         <p>{selected.route.provider && selected.route.model && routeLabel({ provider: selected.route.provider, model: selected.route.model }, executor, t)} · {t('revision')} {selected.task.revision}</p>
+        <TaskBudgets key={mode === 'resume' ? priorRun?.runId : 'fresh'} task={selected.task}
+          resumeRun={mode === 'resume' ? priorRun?.runId ?? null : null} sdk={executor === 'dsh-sdk'} read={actions.taskBudgets} t={t} />
         {selected.route.projectScript && <p><strong>{t('projectScript')}</strong> · {projectScriptLabel(selected.route.projectScript)}</p>}
         {selected.task.riskLevel && <p><strong>{t('riskLevel')}</strong> · {t(selected.task.riskLevel)}</p>}
         {selected.task.workflow && <WorkflowDetails workflow={selected.task.workflow} milestone={selected.milestone} t={t} />}

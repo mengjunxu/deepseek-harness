@@ -71,6 +71,8 @@ A Session cap counts every intent and auxiliary attempt against the same exact d
 
 Preparation checks source and readiness without consuming a slot. Dispatch reserves atomically, then commits immediately before invoking its continuation. Ordinary requests reaching the execute reserve receive `LOCAL_REQUEST_BUDGET_EXECUTE_RESERVED`; a full allowance receives `LOCAL_REQUEST_BUDGET_EXHAUSTED`. Cancellation or rule revocation observed before delegation records a cancellation and releases that local slot. After delegation, outcomes and downstream refusals retain the charge conservatively. Plugin disposal aborts owned transports and drains receipt writes before closing storage. Whole-application shutdown uses the launcher’s awaited `app-boot/before-dispose` phase; embedders call `disposeApplication` from app-boot. Live rule edits block unstarted reservations; already delegated requests retain their outcome.
 
+Readers of a persisted budget can use `chargedRequestCount` to check the configured definition and count all receipts except pre-dispatch cancellations. An absent record has zero charges.
+
 -----
 
 <a id="understand-the-implementation"></a>

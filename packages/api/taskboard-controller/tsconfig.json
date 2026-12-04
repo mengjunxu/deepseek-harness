@@ -76,6 +76,15 @@
     },
     {
       "path": "../../host/webserver"
+    },
+    {
+      "path": "../../boot/app-boot"
+    },
+    {
+      "path": "../../guard/request-budget-policy"
+    },
+    {
+      "path": "../../storage/storage-sqlite"
     }
   ]
 }
