@@ -85,6 +85,8 @@ dsh --profile <name>
 
 宿主可传入 `persistNativeThread: true` 让 Codex 留存本次新线程，默认使用临时线程。留存运行成功后返回 `nativeCheckpoint.threadId` 与 `nativeCheckpoint.turnId`，用于查询该提供方的本地历史。授权续接前，调用方须将两者关联至原执行器、项目和工作区。将已保存的回执传入 `resumeNativeThread` 后，适配器先读取再恢复线程。两次响应均须确认原目录和最近完成的轮次，随后才发送新输入。
 
+已完成的运行可通过 `nativeUsage` 返回 Codex 线程 Token 计数的增量。计数来自匹配当前线程与轮次的通知。续接时需要已核对的前一轮的回放计数。证据缺失或差值为负时，用量不可用。
+
 前台调用会把选定的最终 Codex 答案交给模型；运行失败时则返回带停止原因与可选安全诊断的错误。后台调用先返回 Job id；随后通用作业控制面会送达完成通知，并通过 `job_output` 公开同一最终答案或失败状态。Codex 的过程说明、推理、工具活动、原始 stderr 与工作区差异绝不会进入父级会话。
 
 ### 失败与恢复

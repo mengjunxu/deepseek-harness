@@ -70,6 +70,8 @@ DeepSeek Harness 子进程使用产品启动器和一个显式的绝对路径 `D
 
 单次调用方可通过 `onNativeActivity` 统计当前 ACP 会话的工具调用、终态报告和权限答复。该回调仅接收固定类别，不包含工具参数、输出、路径或选项标题。
 
+新建 ACP Session 的提示响应如果提供 Token 计数，运行结果会包含 `nativeUsage`。该 ACP 响应的计数范围是本次新建的 Session。
+
 配置 `codelyHistory: true` 后，宿主可提交一个非空文本块并指定 `codelyHistory: 'retain'`。写入进程退出后，独立进程将保存的问答与实际输入及流式答复核对。结果的 `codelyCheckpoint` 包含会话 ID，以及工作目录和有序历史的摘要。下次运行将该回执作为 `codelyHistory` 传入，适配器在发送输入前核对位置。历史缺失、变化或出现分叉时，续接会被拒绝。
 
 ### 失败与恢复

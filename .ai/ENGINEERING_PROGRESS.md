@@ -2,6 +2,10 @@
 
 本文件是[主实施计划](../docs/workflows/DSH_IMPLEMENTATION_PLAN.zh.md)第 12 节 Checklist 与各任务记录的人工可读叙事投影，回答"完成了什么、已经可以使用什么"。状态权威始终以主计划第 12 节与对应任务记录为准，本文件不另建状态体系；每次重要里程碑后更新本文件。
 
+## 2026-12-04 Mac 外部执行器用量
+
+Codex 已完成轮次的输入、输出和总 Token 数可在对应 Run 的原生工具活动中查看。macOS 验证线程续接、Host 重启及业务备份恢复。新建 ACP Session 在响应含可归属计数时显示计数，当前 Codely 实机夹具缺少计数时显示未知。[验收与交接](tasks/dsh-taskboard-executor-usage/handoff.md)。
+
 ## 2026-12-04 Mac 工作台执行用量
 
 启用 SDK 请求记账后，工作台能按执行记录查看实际模型路线、请求结果、用量来源及 Token 口径。两次 Run 共用同一 SDK Session，macOS 重启 Host 后仍各自显示独立用量。[验收与交接](tasks/dsh-taskboard-run-usage/handoff.md)。

@@ -1,0 +1,48 @@
+{
+  "checked_at": "2026-12-04T23:50:34+08:00",
+  "platform": "macOS arm64",
+  "codex_version": "0.153.4",
+  "acp_sdk_version": "1.4.0",
+  "model_fixture": "loopback",
+  "results": {
+    "build": "pass",
+    "scoped_lint": "pass",
+    "targeted_unit_tests": 184,
+    "real_codex_product_tests": 8,
+    "browser_replay_tests": 4,
+    "codely_installed_executor": "pass",
+    "sdk_recorded_session_replay_tests": 1,
+    "doc_sync_gates": 42
+  },
+  "observations": {
+    "codex_fresh_and_resumed_usage": {
+      "input": 10,
+      "output": 1,
+      "total": 11
+    },
+    "codex_two_model_requests_in_one_run_usage": {
+      "input": 20,
+      "output": 6,
+      "total": 26
+    },
+    "codex_project_handoff_and_backup": "usage retained; mismatched source rejected; legacy records accepted",
+    "acp_fresh_prompt_fixture_usage": {
+      "input": 8,
+      "output": 3,
+      "total": 11
+    },
+    "codely_installed_fresh_and_resumed_usage": "unavailable"
+  },
+  "sha256": {
+    "packages/subagent/subagent-codex/src/wire.ts": "111de95c0f78b6d6b8da5e6e5ff8b7417357c2d99189efa8b810af493a7f386c",
+    "packages/subagent/subagent-acp/src/run.ts": "9ccf121a7f750635fe0644cf1957849c231529dff9cd2942736ae0b54d128264",
+    "packages/subagent/subagent/src/native-usage.ts": "575915cd0655a6877f7e3c5837415b2b8da89bfdf058fbfb7347e0a0505af320",
+    "packages/api/taskboard-controller/src/sdk-native.ts": "d0217034e36b454a8a16cda1d2679b7ba83ca7fbeeccd36ec23ddc248b7c4e0f",
+    "packages/api/taskboard-controller/src/execution.ts": "0df586ce9d0875837808adf92ca93905ac48e2f9b7f3d2ff8c7041c33a78810b",
+    "packages/api/taskboard-controller/src/execution-domain.ts": "80ebd3a5c646b7ac735103f9468da989b6daff8c5ce141cc29bb3125df9bdf8e",
+    "packages/api/taskboard-controller/src/backup.ts": "2c3a0ff70872547481e8268787299449aa716c286075e86aa4aa59feb3ce0f54",
+    "packages/client/ui-taskboard/src/client/RunPanel.tsx": "fdc1a75729d0e02cb464d8f446d457a28830d22cd6e59cfed9cc8229684b943a",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "4dd1c1889d8ff960987801361e81ecb54064e6a79e8724b49511e152817142f4",
+    "snapshots/sdk/taskboard-native-executor/session.v4.jsonl": "b08372c7ede04ea8de12881645c3c5cddabdc7415fd35bdf0894e1b7a322270f"
+  }
+}

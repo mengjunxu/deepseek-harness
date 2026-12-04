@@ -669,6 +669,14 @@ describe('dsh-subagent-acp', () => {
     await nextRun.dispose()
   })
 
+  it('returns explicit usage totals from a fresh ACP prompt', async () => {
+    const ctx = await setup({ MOCK_USAGE: '1' })
+    const run = await ctx.subagents.start('acp', request())
+    try {
+      expect((await run.result).nativeUsage).toEqual({ source: 'acp-prompt', inputTokens: 8, outputTokens: 3, totalTokens: 11 })
+    } finally { await run.dispose() }
+  })
+
   it('maps a max_tokens stop reason', async () => {
     const ctx = await setup({ MOCK_TEXT: 'cut off', MOCK_STOP: 'max_tokens' })
     const run = await ctx.subagents.start('acp', request())

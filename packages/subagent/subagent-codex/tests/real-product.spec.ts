@@ -252,6 +252,7 @@ describe('real @openai/codex 0.153.4 product', () => {
     await expect(run.result).resolves.toEqual({
       output: [{ type: 'text', text: sentinel }],
       stopReason: 'completed',
+      nativeUsage: { source: 'codex-thread-delta', inputTokens: 10, outputTokens: 1, totalTokens: 11 },
     })
     await run.dispose()
 
@@ -387,6 +388,7 @@ describe('real @openai/codex 0.153.4 product', () => {
     await expect(bypassRun.result).resolves.toEqual({
       output: [{ type: 'text', text: 'NAMED_CODEX_BYPASS_RESULT' }],
       stopReason: 'completed',
+      nativeUsage: { source: 'codex-thread-delta', inputTokens: 10, outputTokens: 1, totalTokens: 11 },
     })
     safeController.abort(new Error('cancel only the published safe run'))
     await expect(safeRun.result).resolves.toEqual({
@@ -552,6 +554,7 @@ describe('real @openai/codex 0.153.4 product', () => {
     await expect(run.result).resolves.toEqual({
       output: [{ type: 'text', text: 'bypass complete' }],
       stopReason: 'completed',
+      nativeUsage: { source: 'codex-thread-delta', inputTokens: 20, outputTokens: 6, totalTokens: 26 },
     })
     expect(existsSync(target), JSON.stringify(fixture.requests.at(-1)?.body.input)).toBe(true)
     expect(readFileSync(target, 'utf8').trim()).toBe('bypass')

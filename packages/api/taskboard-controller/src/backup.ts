@@ -338,6 +338,7 @@ export class TaskboardBackup {
       createdAt: run.createdAt, endedAt: run.endedAt, endReason: run.endReason, ...runExitObservation(run),
       ...(run.sdkFailure && { sdkFailure: run.sdkFailure }),
       ...(run.nativeActivity && { nativeActivity: run.nativeActivity }),
+      ...(run.nativeUsage && { nativeUsage: run.nativeUsage }),
       ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
       ...(run.codelyCheckpoint && { codelyCheckpoint: run.codelyCheckpoint }),
       lastEvent: run.lastEvent, selectedMaterials: run.admission.materials,

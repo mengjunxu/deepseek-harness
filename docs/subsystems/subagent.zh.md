@@ -343,8 +343,20 @@ interface SubagentResult {
     readonly threadId: Branded<'NativeThreadId'>
     readonly turnId: Branded<'NativeTurnId'>
   }
+  /** Counters from the external runtime when attributable to this invocation. */
+  readonly nativeUsage?: NativeTokenUsage
   /** Why the run ended. A non-`completed` reason means `output` may be partial. */
   readonly stopReason: SubagentStopReason
+}
+```
+
+```ts type-equiv
+/** Token counts attributable to one external executor invocation. */
+interface NativeTokenUsage {
+  readonly source: 'codex-thread-delta' | 'acp-prompt'
+  readonly inputTokens: number
+  readonly outputTokens: number
+  readonly totalTokens: number
 }
 ```
 

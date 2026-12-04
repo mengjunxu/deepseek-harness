@@ -220,7 +220,8 @@ function makeAgent() {
           resolveCancel = (reason) => { resolve({ stopReason: reason }) }
         })
       }
-      return { stopReason: STOP }
+      const usage = process.env.MOCK_USAGE === '1' ? { inputTokens: 8, outputTokens: 3, totalTokens: 11, thoughtTokens: 1 } : undefined
+      return { stopReason: STOP, ...(usage && { usage }) }
     },
     cancel(_params: CancelNotification): Promise<void> {
       if (CRASH_ON_CANCEL) {

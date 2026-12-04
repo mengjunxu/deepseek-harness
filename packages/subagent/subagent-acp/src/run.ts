@@ -21,7 +21,7 @@ import {
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
+import { AssistantOutputFold, nativeTokenTotals, settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
 import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 
@@ -589,6 +589,9 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         const stopReason = acpStopReason(promptResult.stopReason)
         diagnostic = terminalFailure(promptResult.stopReason, latestPermission)
         const output = collectOutput()
+        // ACP Usage describes counters across the Session. Only a fresh Session scopes them to this prompt.
+        const usage = typeof request.codelyHistory === 'object' ? undefined : nativeTokenTotals.safeParse(promptResult.usage)
+        const nativeUsage = usage?.success ? { source: 'acp-prompt' as const, ...usage.data } : undefined
         if (history && stopReason === 'completed') {
           diagnostic = diagnosticText({ stage: 'history', category: 'unknown' }, latestPermission)
           // Reopening a resumed conversation in its live owner can fork it. Release
@@ -606,7 +609,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
               initialize(verify).then(() => history.completed(verify, remoteSessionId, request.prompt, output)),
               cancelSettled.then((): never => { throw new Error('subagent cancelled during history verification') }),
             ])
-            return { output, stopReason, codelyCheckpoint: checkpoint }
+            return { output, stopReason, codelyCheckpoint: checkpoint, ...(nativeUsage && { nativeUsage }) }
           } finally {
             await disposeVerifier()
           }
@@ -614,6 +617,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         return {
           output,
           ...(diagnostic === undefined ? {} : { diagnostic }),
+          ...(nativeUsage && { nativeUsage }),
           stopReason,
         }
       } catch (error: unknown) {

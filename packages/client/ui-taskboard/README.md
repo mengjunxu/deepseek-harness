@@ -24,6 +24,8 @@ Open **Taskboard** from the Web sidebar. Add a project using an absolute directo
 
 Expand **Native tool activity** on a current or previous Run to see counts reported by its executor. An empty summary means the adapter observed no tool or permission events. Runs without a saved summary omit this section.
 
+In **Native tool activity**, view the executor’s input, output and total token counts for the selected Run. The source indicates whether Codex or ACP reported the counters. Missing or ambiguous usage appears as unknown.
+
 For a fresh Codex run, select **Save this Codex conversation on this device** to keep its native history. Expand **Native tool activity** to see the thread and completed turn IDs. To continue, select Codex again, enable conversation saving, choose **Continue previous session**, confirm the original directory and queue the Run.
 
 For Codely, select **Save this Codely conversation on this device** when starting the Run. **Native tool activity** shows the native session ID and verified history digest. After returning a delivery, select Codely and check the box again to enable **Continue previous session**. The next delivery returns to **In review** for a new decision. To switch executors after a return, choose the other executor and start a fresh Run. Its saved input includes the return feedback and the preceding delivery reference. Under **Execution settings**, choose **Default executor in this browser** to preselect an executor for future tasks. You can override it for one Run. If the deployment no longer offers your preference, select an available executor before queueing.

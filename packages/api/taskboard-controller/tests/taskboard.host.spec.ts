@@ -18,7 +18,7 @@ import { planRevisionAt, runCriteria } from '../src/milestones.ts'
 import { readRunUsage } from '../src/run-usage.ts'
 import { recoverSessionPosition, taskInput, turnOutcome } from '../src/session-recovery.ts'
 import { projectScript, workflow } from '../src/member-board.ts'
-import { codelyCheckpoint, nativeActivity, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
+import { codelyCheckpoint, nativeActivity, nativeActivityReport, retainedNativeActivity, validationResults, verifyReviewEvidence, type RunAdmission, type TaskRun } from '../src/execution-domain.ts'
 import type { ScopeObservation } from '../src/stop.ts'
 import type { CommandId, ProjectId, ProjectScript, TaskId, TaskRequirements, TaskRunId } from '../src/types.ts'
 import { RunInteractions } from '../src/interactions.ts'
@@ -485,10 +485,16 @@ it('accepts one payload-free native summary from the owning Run', async () => {
   await expect(executions.recordNativeActivity(owner, counts, retained.nativeCheckpoint)).rejects.toThrow('not authorized')
   await expect(executions.recordNativeActivity(owner, counts, codelyCheckpoint.parse({ sessionId: 'other', digest: 'a'.repeat(64) })))
     .rejects.toThrow('not authorized')
-  await executions.recordNativeActivity(owner, counts)
-  await executions.recordNativeActivity(owner, counts)
-  await expect(executions.recordNativeActivity(owner, { denied: 1 })).rejects.toThrow('already recorded')
-  expect(f.service.detail(request.projectId, request.taskId)?.runs[0]?.nativeActivity).toEqual(counts)
+  const usage = { source: 'codex-thread-delta', inputTokens: 10, outputTokens: 1, totalTokens: 11 } as const
+  expect(nativeActivityReport.safeParse({ counts, usage: { ...usage, inputTokens: -1 } }).success).toBe(false)
+  expect(nativeActivityReport.safeParse({ counts, usage: { ...usage, raw: 'unsupported' } }).success).toBe(false)
+  expect(nativeActivityReport.parse({ counts, usage })).toEqual({ counts, usage, checkpoint: undefined })
+  await expect(executions.recordNativeActivity(owner, counts, undefined, { ...usage, source: 'acp-prompt' }))
+    .rejects.toThrow('usage source does not match')
+  await executions.recordNativeActivity(owner, counts, undefined, usage)
+  await executions.recordNativeActivity(owner, counts, undefined, usage)
+  await expect(executions.recordNativeActivity(owner, counts, undefined, { ...usage, totalTokens: 14 })).rejects.toThrow('already recorded')
+  expect(f.service.detail(request.projectId, request.taskId)?.runs[0]).toMatchObject({ nativeActivity: counts, nativeUsage: usage })
 })
 
 it('binds one retained Codex turn to the authorized Run and lease', async () => {

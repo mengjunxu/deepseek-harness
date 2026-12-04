@@ -85,6 +85,8 @@ The optional `onNativeActivity` observer receives tool and approval categories f
 
 A Host caller can request a retained Codex thread with `persistNativeThread: true`. The default is ephemeral. A successful retained run returns `nativeCheckpoint.threadId` and `nativeCheckpoint.turnId` for lookup in that provider’s local history. The caller must associate them with the originating executor, project and workspace before authorizing continuation. Pass the saved checkpoint as `resumeNativeThread` to read and reopen the thread. The adapter verifies the directory and latest completed turn at both stages before sending the new input.
 
+A completed run can return `nativeUsage` with the increase in Codex’s thread token counters. Counts come from notifications matching the active thread and turn. A resumed run requires the replayed counters for its verified predecessor. Missing evidence or a negative difference leaves usage unavailable.
+
 A foreground call gives the model the selected final Codex answer, or an error with the stop reason and optional safe diagnostic for a failed run. A background call first returns a Job id; the generic job controls later deliver a completion notice and expose the same final answer or failed status through `job_output`. Codex commentary, reasoning, tool activity, raw stderr, and workspace diffs never enter the parent session.
 
 ### Failure and recovery

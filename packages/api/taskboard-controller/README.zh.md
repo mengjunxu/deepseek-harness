@@ -82,6 +82,8 @@ Web Host 通过已认证的 `taskboard` Remote 命名空间提供项目绑定、
 
 原生适配器返回后，SDK 会在校验交付前把工具和权限计数写入当前 Run。Host 重启和备份恢复后可继续查看。SDK 中断时可能来不及保存摘要。
 
+活跃 SDK 将可归属的原生 Token 计数和工具活动一起发送。Host 根据 Run 授权的执行器核对来源，将计数保存在该 Run 中。即使原生会话记录不可用，仍可从执行历史、交接和业务备份中查阅计数。
+
 显式确认 Codex Run 时传入 `persistNativeThread: true` 可在执行器设备上保留对话。SDK 在当前租约下将已完成原生轮次和工具计数一起保存。Run 历史与备份将线程、轮次 ID 与启动授权、工作目录关联。备份仅保存指向原生历史的引用。续接时须再次确认 Codex 和留存授权，传入 `mode: resume`、前序 Run 与原目录检查结果。适配器读取并恢复持久线程，核对最近完成轮次后发送本次输入。
 
 在 Codely 的 ACP 补丁中启用 `codelyHistory: true`。当次 Run 选择 `nativeExecutor: codely` 并授予 `retainCodelyHistory: true` 后，工作台在该 Run 的有效租约下将已核对的原生会话 ID 和历史摘要写入 SQLite。退回后须再次授权 Codely 留存，选择前序 Run 并确认原目录。宿主从该 Run 读取回执，适配器核对历史后才发送本轮反馈，验证新位置后才能交付。从备份恢复后续接，还需要该设备上的原 SDK 和 Codely 历史。

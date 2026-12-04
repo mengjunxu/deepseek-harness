@@ -15,9 +15,9 @@ import type { ContentBlock, MessageId } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { ObjectJsonSchema, ToolRestriction } from '@deepseek-ai/dsh-tools'
 import type { SubagentDescriptorData } from './descriptor.ts'
-import type { NativeActivityKind } from './projection-types.ts'
+import type { NativeActivityKind, NativeTokenUsage } from './projection-types.ts'
 
-export type { NativeActivityKind } from './projection-types.ts'
+export type { NativeActivityKind, NativeTokenUsage } from './projection-types.ts'
 
 /** Identifies one accepted subagent run across its lifecycle event pair. */
 export type SubagentRunId = Branded<'SubagentRunId'>
@@ -316,6 +316,8 @@ export interface SubagentResult {
     readonly threadId: Branded<'NativeThreadId'>
     readonly turnId: Branded<'NativeTurnId'>
   }
+  /** Counters from the external runtime when attributable to this invocation. */
+  readonly nativeUsage?: NativeTokenUsage
   /** Why the run ended. A non-`completed` reason means `output` may be partial. */
   readonly stopReason: SubagentStopReason
 }

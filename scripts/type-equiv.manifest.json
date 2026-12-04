@@ -1588,6 +1588,11 @@
     },
     {
       "doc": "docs/subsystems/subagent.md",
+      "symbol": "NativeTokenUsage",
+      "source": "packages/subagent/subagent/src/projection-types.ts"
+    },
+    {
+      "doc": "docs/subsystems/subagent.md",
       "symbol": "SubagentStopReasonMap",
       "source": "packages/subagent/subagent/src/types.ts"
     },

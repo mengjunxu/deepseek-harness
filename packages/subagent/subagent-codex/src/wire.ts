@@ -12,12 +12,23 @@ import { isAbsolute } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
-import type { NativeActivityKind, SubagentResult } from '@deepseek-ai/dsh-subagent'
+import { nativeTokenTotals, type NativeActivityKind, type NativeTokenUsage, type SubagentResult } from '@deepseek-ai/dsh-subagent'
 import { JsonRpcLineTransport } from '@deepseek-ai/dsh-sdk-protocol'
 import type { CodexPermissionMode } from './run.ts'
 
 type JsonObject = Record<string, unknown>
 type NativeCheckpoint = NonNullable<SubagentResult['nativeCheckpoint']>
+type TokenTotals = Omit<NativeTokenUsage, 'source'>
+const emptyTotals: TokenTotals = { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
+
+function turnUsage(after: TokenTotals | undefined, before: TokenTotals | undefined): NativeTokenUsage | undefined {
+  if (!after || !before) return
+  const inputTokens = after.inputTokens - before.inputTokens
+  const outputTokens = after.outputTokens - before.outputTokens
+  const totalTokens = after.totalTokens - before.totalTokens
+  if (inputTokens < 0 || outputTokens < 0 || totalTokens < 0) return
+  return { source: 'codex-thread-delta', inputTokens, outputTokens, totalTokens }
+}
 
 /** Product facts owned by the Codex wire after publication. */
 export interface CodexWireFailureFacts {
@@ -217,6 +228,9 @@ export class CodexAppServerWire {
   private readonly fatal = Promise.withResolvers<never>()
   private threadId: string | undefined
   private turnId: string | undefined
+  private resumedFrom: NativeCheckpoint | undefined
+  private usageBaseline: TokenTotals | undefined
+  private usageTotal: TokenTotals | undefined
   private pendingTurnId: string | undefined
   private turnCompleted: PromiseWithResolvers<{
     readonly params: JsonObject
@@ -317,6 +331,7 @@ export class CodexAppServerWire {
       const threadId = checkpoint.threadId
       const record = await this.guarded(this.transport.request('thread/read', { threadId, includeTurns: true }, signal), signal)
       await verifyNativePosition(record, directory, checkpoint)
+      this.resumedFrom = checkpoint
       const resumed = object(await this.guarded(this.transport.request('thread/resume', {
         threadId, cwd: directory, ...this.model === undefined ? {} : { model: this.model },
         ...THREAD_PERMISSION_PARAMS[this.permissionMode],
@@ -416,8 +431,10 @@ export class CodexAppServerWire {
       this.recordFailure({ stage: 'turn', category: 'invalid-result' })
       throw new Error('subagent-codex: Codex completed without a final answer')
     }
+    const nativeUsage = turnUsage(this.usageTotal, this.resumedFrom ? this.usageBaseline : emptyTotals)
     if (this.persistNativeThread) {
       return {
+        ...(nativeUsage && { nativeUsage }),
         output,
         stopReason: 'completed',
         nativeCheckpoint: {
@@ -426,7 +443,7 @@ export class CodexAppServerWire {
         },
       }
     }
-    return { output, stopReason: 'completed' }
+    return { output, stopReason: 'completed', ...(nativeUsage && { nativeUsage }) }
   }
 
   /**
@@ -686,11 +703,34 @@ export class CodexAppServerWire {
     }
   }
 
+  private observeUsage(params: JsonObject): void {
+    if (this.terminalObserved || typeof params.turnId !== 'string') return
+    if (params.threadId !== (this.threadId ?? this.resumedFrom?.threadId)) return
+    const usage = params.tokenUsage
+    if (usage === null || typeof usage !== 'object' || !('total' in usage)) return
+    const totals = nativeTokenTotals.safeParse(usage.total)
+    if (!totals.success) return
+    if (params.turnId === this.resumedFrom?.turnId) {
+      if (this.turnId === undefined) this.usageBaseline = totals.data
+      return
+    }
+    if (this.turnCompleted === undefined) return
+    if (this.turnId === undefined) {
+      this.earlyTurnEvents.push({ method: 'thread/tokenUsage/updated', params, order: this.nextObservationOrder() })
+      return
+    }
+    if (params.turnId === this.turnId) this.usageTotal = totals.data
+  }
+
   private handleNotification(
     method: string,
     params: JsonObject,
     order?: number,
   ): void {
+    if (method === 'thread/tokenUsage/updated') {
+      this.observeUsage(params)
+      return
+    }
     if (method === 'turn/started') {
       const threadId = string(params.threadId, 'turn/started thread id')
       if (threadId !== this.threadId) return

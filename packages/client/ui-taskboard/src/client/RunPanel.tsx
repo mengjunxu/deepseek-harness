@@ -78,6 +78,15 @@ function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
   const kinds = Object.keys(run.nativeActivity) as (keyof NonNullable<TaskRunSummary['nativeActivity']>)[]
   return <details className={css.history}>
     <summary>{t('native.heading')}</summary>
+    <dl className={css.facts}>
+      <dt>{t('runUsageTokens')}</dt>
+      <dd>{run.nativeUsage ? t('native.usageCounts', {
+        input: run.nativeUsage.inputTokens, output: run.nativeUsage.outputTokens, total: run.nativeUsage.totalTokens,
+      }) : t('runUsageUnknown')}</dd>
+      {run.nativeUsage && <>
+        <dt>{t('runUsageSource')}</dt><dd>{t(`native.${run.nativeUsage.source}`)}</dd>
+      </>}
+    </dl>
     {run.nativeCheckpoint && <dl className={css.facts}>
       <dt>{t('nativeThreadId')}</dt><dd><code>{run.nativeCheckpoint.threadId}</code></dd>
       <dt>{t('nativeTurnId')}</dt><dd><code>{run.nativeCheckpoint.turnId}</code></dd>

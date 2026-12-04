@@ -346,8 +346,8 @@ export class RunDispatch {
       return this.options.executions.inspectForTool(owner)
     }
     if (request.tool === 'taskboard/native-activity') {
-      const { counts, checkpoint } = nativeActivityReport.parse(request.args)
-      await this.options.executions.recordNativeActivity(owner, counts, checkpoint)
+      const { counts, checkpoint, usage } = nativeActivityReport.parse(request.args)
+      await this.options.executions.recordNativeActivity(owner, counts, checkpoint, usage)
       return {}
     }
     const id = toolCommandId(owner, request.callId)

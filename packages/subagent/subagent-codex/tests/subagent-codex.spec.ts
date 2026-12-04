@@ -910,6 +910,61 @@ describe('CodexAppServerWire', () => {
     }
   })
 
+  it('keeps the last matching cumulative sample instead of summing updates or counting another turn', async () => {
+    const { child, wire } = await initializeWire()
+    const usage = (total: unknown, turnId = 'turn-1', threadId = 'thread-1') => ({
+      method: 'thread/tokenUsage/updated', params: { threadId, turnId, tokenUsage: { total } },
+    })
+    try {
+      const result = wire.runTurn(['task'], new AbortController().signal)
+      const turnStart = await child.peer.nextMethod('turn/start')
+      child.peer.send(usage({ inputTokens: 4, outputTokens: 1, totalTokens: 5 }))
+      child.peer.respond(turnStart, { turn: { id: 'turn-1' } })
+      child.peer.send(usage({ inputTokens: 10, outputTokens: 3, totalTokens: 13 }))
+      child.peer.send(usage({ inputTokens: 55, outputTokens: 11, totalTokens: 66 }, 'wrong'))
+      child.peer.send(usage({ inputTokens: 55, outputTokens: 11, totalTokens: 66 }, 'turn-1', 'wrong'))
+      child.peer.send(usage({ inputTokens: -1, outputTokens: 1, totalTokens: 0 }))
+      child.peer.send(agentMessage('answer', 'final_answer'))
+      child.peer.send(turnCompleted('completed'))
+      await expect(result).resolves.toMatchObject({
+        stopReason: 'completed', nativeUsage: { source: 'codex-thread-delta', inputTokens: 10, outputTokens: 3, totalTokens: 13 },
+      })
+    } finally { wire.close() }
+  })
+
+  it.each(['absent', 'higher'])('leaves resumed usage unknown when the prior total is %s', async (baseline) => {
+    const child = fakeChild()
+    const wire = defaultWire(child)
+    const cwd = process.cwd()
+    const signal = new AbortController().signal
+    type Position = NonNullable<SubagentStartRequest['resumeNativeThread']>
+    const checkpoint = {
+      threadId: brandString<Position['threadId']>('thread-1'), turnId: brandString<Position['turnId']>('old-turn'),
+    }
+    const turn = { id: checkpoint.turnId, status: 'completed', items: [{ type: 'userMessage' }, { type: 'agentMessage', text: 'First' }] }
+    const thread = { id: checkpoint.threadId, ephemeral: false, cwd, turns: [turn] }
+    const usageFrame = (turnId: string, inputTokens: number) => ({ method: 'thread/tokenUsage/updated',
+      params: {
+        threadId: checkpoint.threadId, turnId,
+        tokenUsage: { total: { inputTokens, outputTokens: 1, totalTokens: inputTokens + 1 } },
+      },
+    })
+    wire.start()
+    try {
+      const pending = wire.startThread(cwd, signal, checkpoint)
+      child.peer.respond(await child.peer.nextMethod('thread/read'), { thread })
+      child.peer.respond(await child.peer.nextMethod('thread/resume'), { thread, cwd })
+      child.peer.send(usageFrame(baseline === 'higher' ? checkpoint.turnId : 'wrong-turn', 20))
+      await pending
+      const result = wire.runTurn(['task'], signal)
+      child.peer.respond(await child.peer.nextMethod('turn/start'), { turn: { id: 'turn-1' } })
+      child.peer.send(usageFrame('turn-1', 10))
+      child.peer.send(agentMessage('second', 'final_answer'))
+      child.peer.send(turnCompleted('completed'))
+      await expect(result).resolves.toEqual({ output: [{ type: 'text', text: 'second' }], stopReason: 'completed' })
+    } finally { wire.close() }
+  })
+
   it.each(['advanced', 'empty', 'redirected'])('rejects a %s history or directory on reopening after a matching read', async (change) => {
     const child = fakeChild()
     const wire = defaultWire(child)

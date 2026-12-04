@@ -383,7 +383,7 @@ export function inspectNativeResubmission(url, cookie, deliveryName = /Revised n
 }
 
 /** Inspect the native submission’s file inventory and patch without recording a decision. */
-export function inspectNativeFileReview(url, cookie, projectTitle, title, summary, patch, activity) {
+export function inspectNativeFileReview(url, cookie, projectTitle, title, summary, patch, activity, usage) {
   return withTaskboard(url, cookie, async (page, board) => {
     await board.getByRole('button', { name: projectTitle, exact: true }).click()
     await board.getByRole('region', { name: 'In review', exact: true }).getByRole('button', { name: title }).click()
@@ -397,6 +397,8 @@ export function inspectNativeFileReview(url, cookie, projectTitle, title, summar
       assert.equal(await history.getByText(labels[kind], { exact: true }).locator('+ dd').textContent(), String(count))
     }
     if (!Object.keys(activity).length) await history.getByText('No tool or permission events reported.').waitFor()
+    const tokenCounts = usage ? [usage.inputTokens + ' input', usage.outputTokens + ' output', usage.totalTokens + ' total'].join(' · ') : 'Unknown'
+    await expect(history.locator('dt:text-is("Tokens") + dd')).toHaveText(tokenCounts)
     await detail.getByRole('button', { name: new RegExp(summary) }).click()
     const review = page.getByRole('dialog', { name: 'Review delivery' })
     await review.getByText(patch ? 'The native tool wrote notes.txt' : 'The native tool could not write notes.txt', { exact: true }).waitFor()

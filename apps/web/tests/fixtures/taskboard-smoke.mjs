@@ -2997,10 +2997,14 @@ try {
       ? { write: { command: 1, completed: 1 }, deny: {} }
       : { write: { otherTool: 1, allowed: 1, completed: 1 }, deny: { otherTool: 1, denied: 1, failed: 1 } }
     assert.deepEqual(run.nativeActivity, expectedActivity[nativeFileAccess])
+    if (nativeExecutor === 'codex') {
+      assert.deepEqual(run.nativeUsage, { source: 'codex-thread-delta', inputTokens: 20, outputTokens: 6, totalTokens: 26 })
+    }
     const archive = JSON.parse(await server.rpc('exportBackup', {}))
     assert.deepEqual(archive.payload.runs.find(row => row.admission.runId === runId).nativeActivity, run.nativeActivity)
     const handoff = JSON.parse(await server.rpc('exportHandoff', { projectId }))
     assert.deepEqual(handoff.runs.find(row => row.runId === runId).nativeActivity, run.nativeActivity)
+    assert.deepEqual(handoff.runs.find(row => row.runId === runId).nativeUsage, run.nativeUsage)
     await server.stop()
     server = await boot(true)
     const recovered = await server.rpc('detail', ids)
@@ -3028,7 +3032,7 @@ try {
       patch = diff.text
     }
     const { inspectNativeFileReview } = await import('./taskboard-browser.mjs')
-    await inspectNativeFileReview(server.url, server.cookie, projectTitle, title, submission.summary, patch, run.nativeActivity)
+    await inspectNativeFileReview(server.url, server.cookie, projectTitle, title, submission.summary, patch, run.nativeActivity, run.nativeUsage)
     assert.equal((await server.rpc('detail', ids)).reviews.length, 0)
     assert.equal(modelRequests.length, 0)
     await server.stop()
@@ -3038,16 +3042,23 @@ try {
     await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(foreign) }), /invalid native activity owner/)
     await server.rpc('restoreBackup', { archive: JSON.stringify(archive) })
     const restored = await server.rpc('detail', ids)
-    assert.deepEqual(restored.runs.find(row => row.runId === runId).nativeActivity, run.nativeActivity)
+    const restoredRun = restored.runs.find(row => row.runId === runId)
+    assert.deepEqual(restoredRun.nativeActivity, run.nativeActivity)
+    assert.deepEqual(restoredRun.nativeUsage, run.nativeUsage)
     assert.equal(restored.task.status, 'in_review')
     assert.deepEqual(restored.reviews, [])
     if (nativeExecutor === 'codex' && nativeFileAccess === 'deny') {
+      const invalid = structuredClone(archive)
+      invalid.payload.runs[0].nativeUsage.source = 'acp-prompt'
       delete archive.payload.runs[0].nativeActivity
+      delete archive.payload.runs[0].nativeUsage
       await server.stop()
       server = await boot(true, join(root, 'legacy-native-file'))
+      await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(invalid) }), /invalid native usage owner/)
       await server.rpc('restoreBackup', { archive: encodeBackup(archive) })
       const legacy = await server.rpc('detail', ids)
       assert.equal(Object.hasOwn(legacy.runs[0], 'nativeActivity'), false)
+      assert.equal(Object.hasOwn(legacy.runs[0], 'nativeUsage'), false)
       assert.equal(legacy.task.status, 'in_review')
     }
     console.log(JSON.stringify({ executor: nativeExecutor, fileAccess: nativeFileAccess, nativeActivity: run.nativeActivity, changedFiles: delivery.code.files.length, pendingHumanReview: true }))
@@ -3072,7 +3083,9 @@ try {
     assert.equal(detail.reviews.length, 0)
     const { executor } = detail.runs[0].authorization
     assert.equal(executor, nativeExecutor)
+    const codexUsage = { source: 'codex-thread-delta', inputTokens: 10, outputTokens: 1, totalTokens: 11 }
     if (executor === 'codex') {
+      assert.deepEqual(detail.runs[0].nativeUsage, codexUsage)
       assert.equal(detail.runs[0].authorization.persistNativeThread, true)
       assert.ok(detail.runs[0].nativeCheckpoint.threadId)
       const { threadId, turnId } = detail.runs[0].nativeCheckpoint
@@ -3084,6 +3097,7 @@ try {
       assert.ok(events.some(event => event.type === 'event_msg' && event.payload.type === 'task_complete' && event.payload.turn_id === turnId))
     } else {
       assert.equal(detail.runs[0].authorization.retainCodelyHistory, true)
+      assert.equal(detail.runs[0].nativeUsage, undefined)
       assert.ok(detail.runs[0].codelyCheckpoint.sessionId)
       assert.match(detail.runs[0].codelyCheckpoint.digest, /^[0-9a-f]{64}$/)
     }
@@ -3145,6 +3159,7 @@ try {
     delete tampered.payload.runs[0].codelyCheckpoint
     delete tampered.payload.runs[0].admission.authorization.retainCodelyHistory
     delete tampered.payload.runs[0].nativeCheckpoint
+    delete tampered.payload.runs[0].nativeUsage
     delete tampered.payload.runs[0].admission.authorization.persistNativeThread
     tampered.payload.runs[0].admission.authorization.executor = executor === 'codex' ? 'codely' : 'codex'
     await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(tampered) }), /inconsistent Run authorization/)
@@ -3178,6 +3193,7 @@ try {
     assert.deepEqual(continued.reviews.map(row => [row.verdict, row.feedback]), [['return', feedback]])
     if (executor === 'codely') {
       assert.equal(resumed.authorization.retainCodelyHistory, true)
+      assert.equal(resumed.nativeUsage, undefined)
       assert.notEqual(resumed.authorization.commandId, restored.runs[0].authorization.commandId)
       assert.equal(resumed.codelyCheckpoint.sessionId, restored.runs[0].codelyCheckpoint.sessionId)
       assert.notEqual(resumed.codelyCheckpoint.digest, restored.runs[0].codelyCheckpoint.digest)
@@ -3211,6 +3227,8 @@ try {
           deliveryId: delivery.id, deliveryVersion: delivery.version, revision: delivery.revision,
           snapshot: delivery.snapshot, verdict: 'return', waivers: [], feedback } })
       }
+      assert.deepEqual(restored.runs[0].nativeUsage, codexUsage)
+      assert.deepEqual(resumed.nativeUsage, codexUsage)
       assert.equal(resumed.nativeCheckpoint.threadId, restored.runs[0].nativeCheckpoint.threadId)
       assert.notEqual(resumed.nativeCheckpoint.turnId, restored.runs[0].nativeCheckpoint.turnId)
       const returned = await returnDelivery(continued, 'Check again.')
