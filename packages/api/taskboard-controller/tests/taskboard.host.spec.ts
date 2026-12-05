@@ -457,13 +457,15 @@ it('requires a verified Codely receipt before delivery and binds it to one autho
     verification: task.acceptance.map(criterion => ({ criterion, status: 'passed' as const, evidence: 'fixture' })) }
   await expect(executions.submitDelivery(owner, commandId(), delivery)).rejects.toThrow('missing verified Codely history')
   const position = codelyCheckpoint.parse({ sessionId: 'session', digest: 'a'.repeat(64) })
-  await expect(executions.recordNativeActivity({ ...owner, generation: owner.generation + 1 }, {}, position)).rejects.toThrow('no longer owns')
-  await executions.recordNativeActivity(owner, {}, position)
-  await executions.recordNativeActivity(owner, {}, position)
+  const usage = { source: 'codely-journal', inputTokens: 41, outputTokens: 2, totalTokens: 43 } as const
+  await expect(executions.recordNativeActivity({ ...owner, generation: owner.generation + 1 }, {}, position, usage)).rejects.toThrow('no longer owns')
+  await expect(executions.recordNativeActivity(owner, {}, undefined, usage)).rejects.toThrow('usage source does not match')
+  await executions.recordNativeActivity(owner, {}, position, usage)
+  await executions.recordNativeActivity(owner, {}, position, usage)
   const other = codelyCheckpoint.parse({ ...position, digest: 'b'.repeat(64) })
-  await expect(executions.recordNativeActivity(owner, {}, other)).rejects.toThrow('already recorded')
+  await expect(executions.recordNativeActivity(owner, {}, other, usage)).rejects.toThrow('already recorded')
   await executions.submitDelivery(owner, commandId(), delivery)
-  expect(f.service.detail(request.projectId, request.taskId)?.runs[0]?.codelyCheckpoint).toEqual(position)
+  expect(f.service.detail(request.projectId, request.taskId)?.runs[0]).toMatchObject({ codelyCheckpoint: position, nativeUsage: usage })
 })
 
 it('replays a task tool write only for the same active lease and arguments', async () => {

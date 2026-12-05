@@ -1,6 +1,6 @@
 /** Browser-safe Taskboard identities, operator commands and read models. */
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
-import type { NativeActivityKind } from '@deepseek-ai/dsh-subagent/client'
+import type { NativeActivityKind, NativeTokenUsage } from '@deepseek-ai/dsh-subagent/client'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 
 /** One Taskboard project. */
@@ -403,6 +403,7 @@ export interface TaskRunSummary {
   /** Completed Codex thread and turn. */
   nativeCheckpoint?: { threadId: Branded<'NativeThreadId'>; turnId: Branded<'NativeTurnId'> }
   nativeActivity?: Partial<Record<NativeActivityKind, number>>
+  nativeUsage?: NativeTokenUsage
   /** Operator start command and its route choice, when recorded by the admitting Host. */
   authorization?: TaskRunAuthorization
   /** Source of a retry or continuation when captured at admission. */

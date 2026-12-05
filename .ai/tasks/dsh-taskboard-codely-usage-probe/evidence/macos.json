@@ -1,0 +1,43 @@
+{
+  "checked_at": "2026-12-05T00:14:19+08:00",
+  "platform": "macOS arm64",
+  "codely_version": "1.0.0-nightly.53",
+  "transport": "OpenAI Chat Completions SSE on loopback, new ACP session",
+  "completed_runs": 2,
+  "both_runs": {
+    "model": [
+      {
+        "stream": true,
+        "requestedUsage": true,
+        "usage": {
+          "prompt_tokens": 137,
+          "completion_tokens": 29,
+          "total_tokens": 166
+        }
+      }
+    ],
+    "acp": [
+      {
+        "event": "prompt_response",
+        "fields": [
+          "stopReason"
+        ],
+        "stopReason": "end_turn",
+        "usage": null
+      }
+    ],
+    "workbench": {
+      "runUsage": null,
+      "label": "Unknown"
+    }
+  },
+  "native_codely_baseline": "pass",
+  "acp_reported_usage_adapter_control": "pass",
+  "sha256": {
+    "apps/web/tests/fixtures/taskboard-acp-usage.mjs": "c1744b354cd9100dd1381d19a805aa087911d1e0e64438158e55a4de998bc601",
+    "apps/web/tests/fixtures/taskboard-native.mjs": "d8a792bd353cb7c4f6aa0a254308c858edd9b50139d2f7d73229f1fef60c9eb1",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "e93680922031cd71115aa64a588f3a7e50c5eb1fc411395c7479189464613a07",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "af368dff4f401ab82a71c08718f3a1bce71f8f8879d1600ea3db80258ddacbc0",
+    "packages/subagent/subagent-acp/src/run.ts": "9ccf121a7f750635fe0644cf1957849c231529dff9cd2942736ae0b54d128264"
+  }
+}

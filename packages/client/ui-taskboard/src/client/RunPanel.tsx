@@ -37,10 +37,20 @@ export interface RunActions {
 }
 
 function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
-  if (!run.nativeActivity) return null
-  const kinds = Object.keys(run.nativeActivity) as (keyof NonNullable<TaskRunSummary['nativeActivity']>)[]
+  if (!run.nativeActivity && !(run.authorization?.executor === 'codely'
+    && (run.state === 'finished' || run.state === 'failed' || run.state === 'interrupted'))) return null
+  const kinds = Object.keys(run.nativeActivity ?? {}) as (keyof NonNullable<TaskRunSummary['nativeActivity']>)[]
   return <details className={css.history}>
     <summary>{t('native.heading')}</summary>
+    <dl className={css.facts}>
+      <dt>{t('runUsageTokens')}</dt>
+      <dd>{run.nativeUsage ? t('native.usageCounts', {
+        input: run.nativeUsage.inputTokens, output: run.nativeUsage.outputTokens, total: run.nativeUsage.totalTokens,
+      }) : t('runUsageUnknown')}</dd>
+      {run.nativeUsage && <>
+        <dt>{t('runUsageSource')}</dt><dd>{t(`native.${run.nativeUsage.source}`)}</dd>
+      </>}
+    </dl>
     {run.nativeCheckpoint && <dl className={css.facts}>
       <dt>{t('nativeThreadId')}</dt><dd><code>{run.nativeCheckpoint.threadId}</code></dd>
       <dt>{t('nativeTurnId')}</dt><dd><code>{run.nativeCheckpoint.turnId}</code></dd>
@@ -51,7 +61,7 @@ function NativeActivity({ run, t }: { run: TaskRunSummary; t: Translate }) {
     </dl>}
     {kinds.length ? <dl className={css.facts}>{kinds.map(kind =>
       <Fragment key={kind}><dt>{t(`native.${kind}`)}</dt><dd>{run.nativeActivity?.[kind]}</dd></Fragment>)}</dl>
-      : <p>{t('native.empty')}</p>}
+      : run.nativeActivity && <p>{t('native.empty')}</p>}
   </details>
 }
 

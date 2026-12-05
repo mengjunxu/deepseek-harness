@@ -1,0 +1,1147 @@
+{
+  "recordedAt": "2026-12-05T01:26:51+08:00",
+  "platform": "macOS / darwin-arm64",
+  "codelyVersion": "1.0.0-nightly.53",
+  "model": "isolated loopback fixture",
+  "fixtureCommand": "node apps/web/tests/fixtures/taskboard-smoke.mjs",
+  "sourceFingerprints": {
+    "packages/subagent/subagent-acp/src/codely-history.ts": "56cd086ce0f76a129bd040b396ca0154a73b3ad0fe5a56af4aff33e005333cde",
+    "packages/subagent/subagent-acp/src/codely-journal.ts": "1fa477df73916a1e626664e05e2db81e13483ac9ed73e5971971442e36150c2c",
+    "packages/subagent/subagent-acp/src/run.ts": "d4ad083c7507feb9b6a2a0722a0bbca9e52d9dc49acc0fe1921b18f08ce8839c",
+    "packages/subagent/subagent/src/projection-types.ts": "22d5a501dd56ce934543e169ae63223eedc5e05954b7cd6fbdb9340f6f1d68d5",
+    "packages/api/taskboard-controller/src/execution-domain.ts": "ebc6009bd9bbfd42bca01a189066a6ad33cfdea6d25a4ac0a473ce69ba786785",
+    "packages/api/taskboard-controller/src/execution.ts": "2ef12ce768a952f054b10edb2f1a2d2a1a2a00543b5484ac89d2e5d5c6454788",
+    "packages/client/ui-taskboard/src/client/RunPanel.tsx": "4192603239d4aa6e963ac099b6e73518b886372090637012d14e4a2b6681a9fc",
+    "packages/client/ui-taskboard/src/client/locales.ts": "291c1b89dbd6e4fef5b155978aa448de62e6775d0ffdba8b2060ee969bfaf237",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "5526d73e98b0c17a787ebe8acc733f368866ec3eab211529bf698d3978716af9"
+  },
+  "scenarios": {
+    "--codely-local-usage": {
+      "model": [
+        {
+          "stream": true,
+          "requestedUsage": true,
+          "usage": {
+            "prompt_tokens": 137,
+            "completion_tokens": 29,
+            "total_tokens": 166
+          },
+          "responseId": "native-1"
+        },
+        {
+          "stream": true,
+          "requestedUsage": true,
+          "usage": {
+            "prompt_tokens": 281,
+            "completion_tokens": 47,
+            "total_tokens": 328
+          },
+          "responseId": "native-2"
+        }
+      ],
+      "acp": [
+        {
+          "event": "prompt_start",
+          "sessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+          "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+        },
+        {
+          "event": "prompt_response",
+          "fields": [
+            "stopReason"
+          ],
+          "stopReason": "end_turn",
+          "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+          "usage": null
+        },
+        {
+          "event": "replace_history",
+          "sessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+          "digest": "e9479023afe41710acc2084d936019c221292d49ec17a22222d7f14b790928e0",
+          "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+          "messages": [
+            {
+              "role": "user",
+              "type": "text",
+              "id": "d3e138e1-0fd2-4475-920d-23f35fbe7909",
+              "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "532c8ccb-2c37-4800-86a6-dbd07447df74",
+              "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+            }
+          ],
+          "tools": [],
+          "metadata": {}
+        },
+        {
+          "event": "replace_history",
+          "sessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+          "digest": "e9479023afe41710acc2084d936019c221292d49ec17a22222d7f14b790928e0",
+          "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+          "messages": [
+            {
+              "role": "user",
+              "type": "text",
+              "id": "d3e138e1-0fd2-4475-920d-23f35fbe7909",
+              "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "532c8ccb-2c37-4800-86a6-dbd07447df74",
+              "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+            }
+          ],
+          "tools": [],
+          "metadata": {}
+        },
+        {
+          "event": "prompt_start",
+          "sessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+          "inputHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba"
+        },
+        {
+          "event": "prompt_response",
+          "fields": [
+            "stopReason"
+          ],
+          "stopReason": "end_turn",
+          "assistantTextHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac",
+          "usage": null
+        },
+        {
+          "event": "replace_history",
+          "sessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+          "digest": "d7ae807fd83295bb9041d0dedc030b34908dab1aff3b5d7257659b886c478807",
+          "assistantTextHash": "fd8fdabe8e9585b1644b15ba777e5d547f2b13c6a986895b3d821ca3c0058fdb",
+          "messages": [
+            {
+              "role": "user",
+              "type": "text",
+              "id": "d3e138e1-0fd2-4475-920d-23f35fbe7909",
+              "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "532c8ccb-2c37-4800-86a6-dbd07447df74",
+              "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+            },
+            {
+              "role": "user",
+              "type": "text",
+              "id": "b861e2eb-ab44-4d25-a85b-d0e58e29ba4a",
+              "textHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "1ce45829-0480-495c-865c-85583ae8c4cd",
+              "textHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac"
+            }
+          ],
+          "tools": [],
+          "metadata": {}
+        }
+      ],
+      "workbench": [
+        {
+          "runId": "b19f0339-3cd8-432d-82d6-4eb76e1f6641",
+          "previousRun": null,
+          "receipt": "f18b09c7-7686-4d76-8b5f-c54efee84a53",
+          "sdkSessionId": "b19f0339-3cd8-432d-82d6-4eb76e1f6641",
+          "codelyCheckpoint": {
+            "sessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+            "digest": "e9479023afe41710acc2084d936019c221292d49ec17a22222d7f14b790928e0"
+          },
+          "nativeUsage": {
+            "inputTokens": 137,
+            "outputTokens": 29,
+            "totalTokens": 166,
+            "source": "codely-journal"
+          }
+        },
+        {
+          "runId": "28994326-a346-40bd-b0d0-0ef1b650702d",
+          "previousRun": "b19f0339-3cd8-432d-82d6-4eb76e1f6641",
+          "receipt": "3d7f2bbb-dbe7-44c2-9730-d74a8a0840e2",
+          "sdkSessionId": "b19f0339-3cd8-432d-82d6-4eb76e1f6641",
+          "codelyCheckpoint": {
+            "sessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+            "digest": "d7ae807fd83295bb9041d0dedc030b34908dab1aff3b5d7257659b886c478807"
+          },
+          "nativeUsage": {
+            "inputTokens": 281,
+            "outputTokens": 47,
+            "totalTokens": 328,
+            "source": "codely-journal"
+          }
+        }
+      ],
+      "labels": [
+        "137 input · 29 output · 166 total",
+        "281 input · 47 output · 328 total"
+      ],
+      "local": [
+        {
+          "journal": ".codely-cli/tmp/452ac325faa704207bd301b91a5665e6d729a5a744dafc5df576c3328d165794/chats/81db1d44-7d55-48d8-8bfa-304dd590c7bc.jsonl",
+          "durableSessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+          "version": 1,
+          "recordKinds": [
+            "header",
+            "put",
+            "session",
+            "ckpt",
+            "handoff"
+          ],
+          "lastSeq": 11,
+          "messages": [
+            {
+              "seq": 1,
+              "kind": "put",
+              "id": "9576defc-c19f-4a1e-9a48-1af3930c1442",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "attachmentMeta",
+                "committed"
+              ],
+              "contentHash": "537486e0a3448ccf6100f5dba318b45de464583fe1855bbdcdb9c59b335c6b55",
+              "tokens": null
+            },
+            {
+              "seq": 2,
+              "kind": "put",
+              "id": "6d0810e3-0820-4941-b793-ef9c9334459a",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model",
+                "attachmentMeta"
+              ],
+              "contentHash": "e7abb0866b31b6605bb2187592a6adabd0369c9d65cbcff6b15d8d56c7921bc8",
+              "tokens": null
+            },
+            {
+              "seq": 3,
+              "kind": "put",
+              "id": "d3e138e1-0fd2-4475-920d-23f35fbe7909",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed"
+              ],
+              "contentHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+              "tokens": null
+            },
+            {
+              "seq": 4,
+              "kind": "put",
+              "id": "532c8ccb-2c37-4800-86a6-dbd07447df74",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            }
+          ],
+          "openai": []
+        },
+        {
+          "journal": ".codely-cli/tmp/452ac325faa704207bd301b91a5665e6d729a5a744dafc5df576c3328d165794/chats/81db1d44-7d55-48d8-8bfa-304dd590c7bc.jsonl",
+          "durableSessionId": "81db1d44-7d55-48d8-8bfa-304dd590c7bc",
+          "version": 1,
+          "recordKinds": [
+            "header",
+            "put",
+            "session",
+            "ckpt",
+            "handoff"
+          ],
+          "lastSeq": 21,
+          "messages": [
+            {
+              "seq": 1,
+              "kind": "put",
+              "id": "9576defc-c19f-4a1e-9a48-1af3930c1442",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "attachmentMeta",
+                "committed"
+              ],
+              "contentHash": "537486e0a3448ccf6100f5dba318b45de464583fe1855bbdcdb9c59b335c6b55",
+              "tokens": null
+            },
+            {
+              "seq": 2,
+              "kind": "put",
+              "id": "6d0810e3-0820-4941-b793-ef9c9334459a",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model",
+                "attachmentMeta"
+              ],
+              "contentHash": "e7abb0866b31b6605bb2187592a6adabd0369c9d65cbcff6b15d8d56c7921bc8",
+              "tokens": null
+            },
+            {
+              "seq": 3,
+              "kind": "put",
+              "id": "d3e138e1-0fd2-4475-920d-23f35fbe7909",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed"
+              ],
+              "contentHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+              "tokens": null
+            },
+            {
+              "seq": 4,
+              "kind": "put",
+              "id": "532c8ccb-2c37-4800-86a6-dbd07447df74",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            },
+            {
+              "seq": 13,
+              "kind": "put",
+              "id": "b861e2eb-ab44-4d25-a85b-d0e58e29ba4a",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed"
+              ],
+              "contentHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba",
+              "tokens": null
+            },
+            {
+              "seq": 14,
+              "kind": "put",
+              "id": "1ce45829-0480-495c-865c-85583ae8c4cd",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac",
+              "tokens": {
+                "input": 281,
+                "output": 47,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 328
+              }
+            }
+          ],
+          "openai": []
+        }
+      ],
+      "links": [
+        {
+          "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+          "checkpointMatchesAcpHistory": true,
+          "nativeUserId": "d3e138e1-0fd2-4475-920d-23f35fbe7909",
+          "nativeReplyId": "532c8ccb-2c37-4800-86a6-dbd07447df74",
+          "firstSeq": 3,
+          "lastSeq": 4,
+          "usageRows": [
+            {
+              "id": "532c8ccb-2c37-4800-86a6-dbd07447df74",
+              "seq": 4,
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            }
+          ]
+        },
+        {
+          "inputHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba",
+          "checkpointMatchesAcpHistory": true,
+          "nativeUserId": "b861e2eb-ab44-4d25-a85b-d0e58e29ba4a",
+          "nativeReplyId": "1ce45829-0480-495c-865c-85583ae8c4cd",
+          "firstSeq": 13,
+          "lastSeq": 14,
+          "usageRows": [
+            {
+              "id": "1ce45829-0480-495c-865c-85583ae8c4cd",
+              "seq": 14,
+              "tokens": {
+                "input": 281,
+                "output": 47,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 328
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "--codely-local-usage-multi": {
+      "model": [
+        {
+          "stream": true,
+          "requestedUsage": true,
+          "usage": {
+            "prompt_tokens": 137,
+            "completion_tokens": 29,
+            "total_tokens": 166
+          },
+          "responseId": "native-1"
+        },
+        {
+          "stream": true,
+          "requestedUsage": true,
+          "usage": {
+            "prompt_tokens": 281,
+            "completion_tokens": 47,
+            "total_tokens": 328
+          },
+          "responseId": "native-2"
+        },
+        {
+          "stream": true,
+          "requestedUsage": true,
+          "usage": {
+            "prompt_tokens": 397,
+            "completion_tokens": 53,
+            "total_tokens": 450
+          },
+          "responseId": "native-3"
+        }
+      ],
+      "acp": [
+        {
+          "event": "prompt_start",
+          "sessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+          "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+        },
+        {
+          "event": "tool_call",
+          "toolCallId": "edit-notes",
+          "title": "read_file",
+          "status": "in_progress"
+        },
+        {
+          "event": "tool_call_update",
+          "toolCallId": "edit-notes",
+          "status": "completed"
+        },
+        {
+          "event": "prompt_response",
+          "fields": [
+            "stopReason"
+          ],
+          "stopReason": "end_turn",
+          "assistantTextHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+          "usage": null
+        },
+        {
+          "event": "replace_history",
+          "sessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+          "digest": "78441e924bca07412c21ca33c211a90061274ea033adafda83e1f2ec206c5ae4",
+          "assistantTextHash": "3f7061e3e8b1585704f5411dcc222b0761be0ddf72d17c43c37d16a7755f40e5",
+          "messages": [
+            {
+              "role": "user",
+              "type": "text",
+              "id": "d561d299-74aa-4a95-b000-e40fc84a0c55",
+              "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "textHash": "129b27f9482b5975b0fcbbe04a3a201c11be354e20e33ccbd19ea2834e9b9928",
+              "toolSummary": "Tool calls:\n- ReadFile (Success)"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "613d7de6-affb-442a-85ba-199b6396a3bc",
+              "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+            }
+          ],
+          "tools": [
+            {
+              "toolCallId": "edit-notes",
+              "title": "ReadFile",
+              "status": "completed"
+            }
+          ],
+          "metadata": {}
+        },
+        {
+          "event": "replace_history",
+          "sessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+          "digest": "78441e924bca07412c21ca33c211a90061274ea033adafda83e1f2ec206c5ae4",
+          "assistantTextHash": "3f7061e3e8b1585704f5411dcc222b0761be0ddf72d17c43c37d16a7755f40e5",
+          "messages": [
+            {
+              "role": "user",
+              "type": "text",
+              "id": "d561d299-74aa-4a95-b000-e40fc84a0c55",
+              "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "textHash": "129b27f9482b5975b0fcbbe04a3a201c11be354e20e33ccbd19ea2834e9b9928",
+              "toolSummary": "Tool calls:\n- ReadFile (Success)"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "613d7de6-affb-442a-85ba-199b6396a3bc",
+              "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+            }
+          ],
+          "tools": [
+            {
+              "toolCallId": "edit-notes",
+              "title": "ReadFile",
+              "status": "completed"
+            }
+          ],
+          "metadata": {}
+        },
+        {
+          "event": "prompt_start",
+          "sessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+          "inputHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba"
+        },
+        {
+          "event": "prompt_response",
+          "fields": [
+            "stopReason"
+          ],
+          "stopReason": "end_turn",
+          "assistantTextHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac",
+          "usage": null
+        },
+        {
+          "event": "replace_history",
+          "sessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+          "digest": "58cd58b8f4f85f690f9bb36b9b79d6760f2c9cfeead637bb42150f91964599c0",
+          "assistantTextHash": "bfac2ffa9723d66ca9331a7c3e121ec98ac219fb13cb4f8911fcec25c7e51f4b",
+          "messages": [
+            {
+              "role": "user",
+              "type": "text",
+              "id": "d561d299-74aa-4a95-b000-e40fc84a0c55",
+              "textHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "textHash": "129b27f9482b5975b0fcbbe04a3a201c11be354e20e33ccbd19ea2834e9b9928",
+              "toolSummary": "Tool calls:\n- ReadFile (Success)"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "613d7de6-affb-442a-85ba-199b6396a3bc",
+              "textHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2"
+            },
+            {
+              "role": "user",
+              "type": "text",
+              "id": "752ad513-7a00-4d81-9b8e-c033ca45045e",
+              "textHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba"
+            },
+            {
+              "role": "assistant",
+              "type": "text",
+              "id": "330c2302-5944-4605-81da-15ae4de2c3d4",
+              "textHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac"
+            }
+          ],
+          "tools": [
+            {
+              "toolCallId": "edit-notes",
+              "title": "ReadFile",
+              "status": "completed"
+            }
+          ],
+          "metadata": {}
+        }
+      ],
+      "workbench": [
+        {
+          "runId": "1b2fc36b-cb23-4388-adad-f65d8f696090",
+          "previousRun": null,
+          "receipt": "826147e9-7bb6-4dc8-9723-1408dc925e21",
+          "sdkSessionId": "1b2fc36b-cb23-4388-adad-f65d8f696090",
+          "codelyCheckpoint": {
+            "sessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+            "digest": "78441e924bca07412c21ca33c211a90061274ea033adafda83e1f2ec206c5ae4"
+          },
+          "nativeUsage": {
+            "inputTokens": 418,
+            "outputTokens": 76,
+            "totalTokens": 494,
+            "source": "codely-journal"
+          }
+        },
+        {
+          "runId": "f8665cea-44d2-41e7-901a-3008706e146c",
+          "previousRun": "1b2fc36b-cb23-4388-adad-f65d8f696090",
+          "receipt": "9695b82a-78f9-4855-a75a-35baec1a04e4",
+          "sdkSessionId": "1b2fc36b-cb23-4388-adad-f65d8f696090",
+          "codelyCheckpoint": {
+            "sessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+            "digest": "58cd58b8f4f85f690f9bb36b9b79d6760f2c9cfeead637bb42150f91964599c0"
+          },
+          "nativeUsage": {
+            "inputTokens": 397,
+            "outputTokens": 53,
+            "totalTokens": 450,
+            "source": "codely-journal"
+          }
+        }
+      ],
+      "labels": [
+        "418 input · 76 output · 494 total",
+        "397 input · 53 output · 450 total"
+      ],
+      "local": [
+        {
+          "journal": ".codely-cli/tmp/3a4a2116475dfe13efd10148d5fe1f7573d705f3ee3c82322854c6b8747af6e2/chats/a20b2c42-c7c1-42fc-9e08-e5684122f3d0.jsonl",
+          "durableSessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+          "version": 1,
+          "recordKinds": [
+            "header",
+            "put",
+            "session",
+            "ckpt",
+            "handoff"
+          ],
+          "lastSeq": 14,
+          "messages": [
+            {
+              "seq": 1,
+              "kind": "put",
+              "id": "131245d9-79ca-4c08-a330-c834b2c388c9",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "attachmentMeta",
+                "committed"
+              ],
+              "contentHash": "70ae31eff2773c48cda77b896359fba32cb8b743550500c6fbd95e774ec93e63",
+              "tokens": null
+            },
+            {
+              "seq": 2,
+              "kind": "put",
+              "id": "790b86dd-c1e1-4a5f-91f8-f8729143c67c",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model",
+                "attachmentMeta"
+              ],
+              "contentHash": "e7abb0866b31b6605bb2187592a6adabd0369c9d65cbcff6b15d8d56c7921bc8",
+              "tokens": null
+            },
+            {
+              "seq": 3,
+              "kind": "put",
+              "id": "d561d299-74aa-4a95-b000-e40fc84a0c55",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed"
+              ],
+              "contentHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+              "tokens": null
+            },
+            {
+              "seq": 4,
+              "kind": "put",
+              "id": "c594bffe-b9a9-4464-ac48-b794d848a6ac",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            },
+            {
+              "seq": 7,
+              "kind": "put",
+              "id": "c594bffe-b9a9-4464-ac48-b794d848a6ac",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model",
+                "toolCalls"
+              ],
+              "toolCalls": [
+                {
+                  "id": "edit-notes",
+                  "name": "read_file",
+                  "status": "success"
+                }
+              ],
+              "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            },
+            {
+              "seq": 8,
+              "kind": "put",
+              "id": "613d7de6-affb-442a-85ba-199b6396a3bc",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+              "tokens": {
+                "input": 281,
+                "output": 47,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 328
+              }
+            }
+          ],
+          "openai": []
+        },
+        {
+          "journal": ".codely-cli/tmp/3a4a2116475dfe13efd10148d5fe1f7573d705f3ee3c82322854c6b8747af6e2/chats/a20b2c42-c7c1-42fc-9e08-e5684122f3d0.jsonl",
+          "durableSessionId": "a20b2c42-c7c1-42fc-9e08-e5684122f3d0",
+          "version": 1,
+          "recordKinds": [
+            "header",
+            "put",
+            "session",
+            "ckpt",
+            "handoff"
+          ],
+          "lastSeq": 24,
+          "messages": [
+            {
+              "seq": 1,
+              "kind": "put",
+              "id": "131245d9-79ca-4c08-a330-c834b2c388c9",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "attachmentMeta",
+                "committed"
+              ],
+              "contentHash": "70ae31eff2773c48cda77b896359fba32cb8b743550500c6fbd95e774ec93e63",
+              "tokens": null
+            },
+            {
+              "seq": 2,
+              "kind": "put",
+              "id": "790b86dd-c1e1-4a5f-91f8-f8729143c67c",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model",
+                "attachmentMeta"
+              ],
+              "contentHash": "e7abb0866b31b6605bb2187592a6adabd0369c9d65cbcff6b15d8d56c7921bc8",
+              "tokens": null
+            },
+            {
+              "seq": 3,
+              "kind": "put",
+              "id": "d561d299-74aa-4a95-b000-e40fc84a0c55",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed"
+              ],
+              "contentHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+              "tokens": null
+            },
+            {
+              "seq": 4,
+              "kind": "put",
+              "id": "c594bffe-b9a9-4464-ac48-b794d848a6ac",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            },
+            {
+              "seq": 7,
+              "kind": "put",
+              "id": "c594bffe-b9a9-4464-ac48-b794d848a6ac",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model",
+                "toolCalls"
+              ],
+              "toolCalls": [
+                {
+                  "id": "edit-notes",
+                  "name": "read_file",
+                  "status": "success"
+                }
+              ],
+              "contentHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            },
+            {
+              "seq": 8,
+              "kind": "put",
+              "id": "613d7de6-affb-442a-85ba-199b6396a3bc",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "a3ea6d022996325a01aa073d3563818150634db43ea0883f4a436155ad911eb2",
+              "tokens": {
+                "input": 281,
+                "output": 47,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 328
+              }
+            },
+            {
+              "seq": 16,
+              "kind": "put",
+              "id": "752ad513-7a00-4d81-9b8e-c033ca45045e",
+              "type": "user",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed"
+              ],
+              "contentHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba",
+              "tokens": null
+            },
+            {
+              "seq": 17,
+              "kind": "put",
+              "id": "330c2302-5944-4605-81da-15ae4de2c3d4",
+              "type": "gemini",
+              "fields": [
+                "id",
+                "timestamp",
+                "type",
+                "content",
+                "committed",
+                "thoughts",
+                "tokens",
+                "model"
+              ],
+              "contentHash": "0e29c26900a442fb2fe6d44d07aa018a83b8d585e238242f99f18e6d701053ac",
+              "tokens": {
+                "input": 397,
+                "output": 53,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 450
+              }
+            }
+          ],
+          "openai": []
+        }
+      ],
+      "links": [
+        {
+          "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08",
+          "checkpointMatchesAcpHistory": true,
+          "nativeUserId": "d561d299-74aa-4a95-b000-e40fc84a0c55",
+          "nativeReplyId": "613d7de6-affb-442a-85ba-199b6396a3bc",
+          "firstSeq": 3,
+          "lastSeq": 8,
+          "usageRows": [
+            {
+              "id": "c594bffe-b9a9-4464-ac48-b794d848a6ac",
+              "seq": 7,
+              "tokens": {
+                "input": 137,
+                "output": 29,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 166
+              }
+            },
+            {
+              "id": "613d7de6-affb-442a-85ba-199b6396a3bc",
+              "seq": 8,
+              "tokens": {
+                "input": 281,
+                "output": 47,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 328
+              }
+            }
+          ]
+        },
+        {
+          "inputHash": "e1e9fd3a704857d49a7abe48dc76440169c70527160da2b02b805349c23834ba",
+          "checkpointMatchesAcpHistory": true,
+          "nativeUserId": "752ad513-7a00-4d81-9b8e-c033ca45045e",
+          "nativeReplyId": "330c2302-5944-4605-81da-15ae4de2c3d4",
+          "firstSeq": 16,
+          "lastSeq": 17,
+          "usageRows": [
+            {
+              "id": "330c2302-5944-4605-81da-15ae4de2c3d4",
+              "seq": 17,
+              "tokens": {
+                "input": 397,
+                "output": 53,
+                "cached": 0,
+                "thoughts": 0,
+                "tool": 0,
+                "total": 450
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "--codely-local-usage-crash": {
+      "model": [
+        {
+          "stream": true,
+          "requestedUsage": true,
+          "usage": {
+            "prompt_tokens": 137,
+            "completion_tokens": 29,
+            "total_tokens": 166
+          },
+          "responseId": "native-1"
+        }
+      ],
+      "acp": [
+        {
+          "event": "prompt_start",
+          "sessionId": "d3afad81-5ae8-43fc-9e06-a04df266fcd0",
+          "inputHash": "6cc6130bfa82eceb6a98e94a10216b7f5b82886b2b7e61de5b7f98b41dee5b08"
+        },
+        {
+          "event": "process_killed",
+          "signal": "SIGKILL"
+        }
+      ],
+      "workbench": {
+        "state": "failed",
+        "nativeUsage": null,
+        "label": "Unknown"
+      }
+    },
+    "--codely-reported-usage": {
+      "model": [
+        {
+          "stream": true,
+          "requestedUsage": true,
+          "usage": {
+            "prompt_tokens": 137,
+            "completion_tokens": 29,
+            "total_tokens": 166
+          }
+        }
+      ],
+      "acp": [
+        {
+          "event": "prompt_response",
+          "fields": [
+            "stopReason"
+          ],
+          "stopReason": "end_turn",
+          "usage": null
+        }
+      ],
+      "workbench": {
+        "runUsage": {
+          "inputTokens": 137,
+          "outputTokens": 29,
+          "totalTokens": 166,
+          "source": "codely-journal"
+        },
+        "label": "137 input · 29 output · 166 total"
+      }
+    }
+  }
+}

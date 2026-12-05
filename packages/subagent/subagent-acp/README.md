@@ -70,6 +70,10 @@ A successful run returns the child's final streamed assistant text as the result
 
 A one-shot caller can supply `onNativeActivity` to count tool calls, terminal status reports and permission replies for the active ACP session. Tool arguments, output, paths and option titles stay outside this observer.
 
+A fresh ACP Session can return `nativeUsage` when its prompt response supplies token counts. The ACP response is scoped to the fresh Session.
+
+For retained Codely Sessions, the adapter reads the local v1 journal after verifying the completed exchange through ACP. It matches the workspace, native session, input and reply message IDs, text and tool-call IDs. The last write for each message ID contributes its input, output and total counters once. The adapter reports `codely-journal` for both fresh and continued Runs when it can verify the full range. Missing or unverifiable journal counts leave the field absent unless a fresh ACP response supplies counts.
+
 With `codelyHistory: true`, a Host can send one nonempty text block with `codelyHistory: 'retain'`. After the writer exits, a second process checks the saved exchange against the submitted text and streamed answer. The result’s `codelyCheckpoint` contains the session ID and a digest of the working directory and ordered history. Pass that receipt as the next run’s `codelyHistory` to verify the position before sending input. Missing, changed or forked history rejects the continuation.
 
 ### Failure and recovery

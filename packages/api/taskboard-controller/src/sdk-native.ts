@@ -75,7 +75,8 @@ export function apply(ctx: Context, { executor, persistNativeThread, resumeNativ
     const callId = ToolCallId(input.id)
     const checkpoint = persistNativeThread && result.stopReason === 'completed' ? result.nativeCheckpoint : undefined
     const codely = position && result.stopReason === 'completed' ? result.codelyCheckpoint : undefined
-    const activity = codely ? { counts, codelyCheckpoint: codely } : checkpoint ? { counts, nativeCheckpoint: checkpoint } : counts
+    const activity = { counts, ...(codely && { codelyCheckpoint: codely }), ...(checkpoint && { nativeCheckpoint: checkpoint }),
+      ...(result.nativeUsage && { usage: result.nativeUsage }) }
     await host.callHostTool(agent, callId, 'taskboard/native-activity', activity, signal)
     if (position && result.stopReason === 'completed' && !codely) throw new Error('Codely did not return verified history')
     if (persistNativeThread && result.stopReason === 'completed' && !checkpoint) throw new Error('Codex did not return the requested native checkpoint')

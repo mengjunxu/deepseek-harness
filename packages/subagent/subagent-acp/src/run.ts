@@ -6,6 +6,7 @@
  */
 
 import { CodelyHistory } from './codely-history.ts'
+import { readCodelyJournalUsage } from './codely-journal.ts'
 import { randomUUID } from 'node:crypto'
 import { Readable as NodeReadable, Writable as NodeWritable } from 'node:stream'
 import {
@@ -21,7 +22,7 @@ import {
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
+import { AssistantOutputFold, nativeTokenTotals, settleRunResult, subprocessRunHandle } from '@deepseek-ai/dsh-subagent'
 import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@deepseek-ai/dsh-subagent'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 
@@ -427,6 +428,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // Shared mutable state keeps cancellation visible across async closures.
   const flags = { cancelled: false }
   let latestPermission: AcpPermissionDecision | undefined
+  const codelyTools = new Map<string, 'completed' | 'failed'>()
 
   let sessionId: string | undefined
   const clientApp = createAcpClientApp({ name: 'deepseek-harness-subagent-acp' })
@@ -439,7 +441,10 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           ? 'fileChange' : kind === 'read' ? 'read' : 'otherTool')
       }
       if ((update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update')
-        && (update.status === 'completed' || update.status === 'failed')) request.onNativeActivity?.(update.status)
+        && (update.status === 'completed' || update.status === 'failed')) {
+        request.onNativeActivity?.(update.status)
+        if (request.codelyHistory) codelyTools.set(update.toolCallId, update.status)
+      }
       if (update.sessionUpdate === 'agent_message_chunk') {
         fold.pushText(acpContentText(update.content))
       }
@@ -480,9 +485,11 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // Cancellation settles the result without waiting for a cooperative child.
   let signalCancelSettled!: () => void
   const cancelSettled = new Promise<void>((resolve) => { signalCancelSettled = resolve })
+  const journalAbort = new AbortController()
   const requestCancel = (): void => {
     if (flags.cancelled) return
     flags.cancelled = true
+    journalAbort.abort()
     signalCancelSettled()
     // Best-effort ACP cancel; process teardown remains authoritative.
     /* v8 ignore next */
@@ -589,6 +596,9 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         const stopReason = acpStopReason(promptResult.stopReason)
         diagnostic = terminalFailure(promptResult.stopReason, latestPermission)
         const output = collectOutput()
+        // ACP Usage describes counters across the Session. Only a fresh Session scopes them to this prompt.
+        const usage = typeof request.codelyHistory === 'object' ? undefined : nativeTokenTotals.safeParse(promptResult.usage)
+        const nativeUsage = usage?.success ? { source: 'acp-prompt' as const, ...usage.data } : undefined
         if (history && stopReason === 'completed') {
           diagnostic = diagnosticText({ stage: 'history', category: 'unknown' }, latestPermission)
           // Reopening a resumed conversation in its live owner can fork it. Release
@@ -598,22 +608,27 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           const verifier = spawnChild(spec)
           let closing: Promise<void> | undefined
           disposeVerifier = () => (closing ??= disposeAcpChild(verifier, spec.disposeEofGraceMs))
+          let completion: Awaited<ReturnType<CodelyHistory['completed']>>
           try {
             const verify = createAcpClientApp({ name: 'deepseek-harness-subagent-acp' })
               .connect(history.observe(protocolStream(verifier))).agent
-            const checkpoint = await Promise.race([
+            completion = await Promise.race([
               new Promise<never>((_resolve, reject) => { void verifier.done.catch(reject) }),
-              initialize(verify).then(() => history.completed(verify, remoteSessionId, request.prompt, output)),
+              initialize(verify).then(() => history.completed(verify, remoteSessionId, request.prompt, output, codelyTools)),
               cancelSettled.then((): never => { throw new Error('subagent cancelled during history verification') }),
             ])
-            return { output, stopReason, codelyCheckpoint: checkpoint }
           } finally {
             await disposeVerifier()
           }
+          const journalUsage = completion.range
+            && await readCodelyJournalUsage(spec, remoteSessionId, completion.range, codelyTools, journalAbort.signal)
+          const verifiedUsage = journalUsage ?? nativeUsage
+          return { output, stopReason, codelyCheckpoint: completion.checkpoint, ...(verifiedUsage && { nativeUsage: verifiedUsage }) }
         }
         return {
           output,
           ...(diagnostic === undefined ? {} : { diagnostic }),
+          ...(nativeUsage && { nativeUsage }),
           stopReason,
         }
       } catch (error: unknown) {

@@ -1,6 +1,7 @@
 /** Durable execution references and human review records owned by the Taskboard Host. */
 import { SessionSeq, type SessionId } from '@deepseek-ai/dsh-session'
 import { z } from 'zod'
+import { nativeTokenTotals, type NativeTokenUsage } from '@deepseek-ai/dsh-subagent'
 import { projectScript, riskLevel, workflow } from './member-board.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CommandId, DeliveryArtifactReference, DeliveryCodeSnapshot, DeliveryFile, DeliveryId, DeliveryReference, ModelReviewAttempt,
@@ -244,13 +245,32 @@ export const nativeCheckpoint = z.strictObject({
 /** A retained native turn carries its completion receipt alongside tool counts. */
 export const retainedNativeActivity = z.strictObject({ counts: nativeActivity, nativeCheckpoint })
 
+const nativeUsage = nativeTokenTotals.strict().extend({ source: z.enum(['acp-prompt', 'codely-journal']) })
+
 /** SDK activity payloads from unretained, Codex and Codely Runs. */
 export const nativeActivityReport = z.union([
-  retainedNativeActivity.transform(report => ({ counts: report.counts, checkpoint: report.nativeCheckpoint })),
-  z.strictObject({ counts: nativeActivity, codelyCheckpoint })
-    .transform(report => ({ counts: report.counts, checkpoint: report.codelyCheckpoint })),
-  nativeActivity.transform(counts => ({ counts, checkpoint: undefined })),
+  z.strictObject({
+    counts: nativeActivity, nativeCheckpoint: nativeCheckpoint.optional(),
+    codelyCheckpoint: codelyCheckpoint.optional(), usage: nativeUsage.optional(),
+  }).refine(({ nativeCheckpoint, codelyCheckpoint }) => !(nativeCheckpoint && codelyCheckpoint), 'conflicting native checkpoints')
+    .transform(({ counts, nativeCheckpoint, codelyCheckpoint, usage }) => ({
+      counts, checkpoint: nativeCheckpoint ?? codelyCheckpoint, usage,
+    })),
+  nativeActivity.transform(counts => ({ counts, checkpoint: undefined, usage: undefined })),
 ])
+
+/**
+ * Check that the usage source is valid for a Run's authorized executor and continuation mode.
+ * @param run - persisted Run admission.
+ * @param usage - validated external executor counters.
+ * @param checkpoint - verified Codely history receipt, when available.
+ * @returns whether the Run can carry the usage report.
+ */
+export function matchesNativeUsage(run: Pick<z.output<typeof admission>, 'authorization' | 'mode'>, usage: NativeTokenUsage,
+  checkpoint?: z.output<typeof codelyCheckpoint>): boolean {
+  if (run.authorization?.executor !== 'codely') return false
+  return usage.source === 'acp-prompt' ? run.mode === 'fresh' : !!checkpoint && run.authorization.retainCodelyHistory === true
+}
 
 /** Provider-neutral SDK error codes included in Taskboard history. */
 export const sdkErrorCode = z.enum(['AUTH', 'QUOTA', 'RATE_LIMIT', 'INVALID_REQUEST', 'CONTEXT_WINDOW_EXCEEDED',
@@ -278,6 +298,7 @@ const runFields = z.strictObject({
   inputStartSeq: z.number().int().nonnegative().optional(),
   sessionNotIncluded: z.literal(true).optional(),
   nativeActivity: nativeActivity.optional(),
+  nativeUsage: nativeUsage.optional(),
   nativeCheckpoint: nativeCheckpoint.optional(),
   codelyCheckpoint: codelyCheckpoint.optional(),
   processScope: runProcessScope.optional(),
@@ -298,7 +319,9 @@ const unclaimedRun = runFields.extend({ generation: z.null(), state: z.enum(['qu
 export const runRecord = z.discriminatedUnion('state', [claimedRun, unclaimedRun]).refine((run) => {
   const executor = run.admission.authorization?.executor
   return !run.nativeActivity || (run.generation !== null && (executor === 'codex' || executor === 'codely'))
-}, 'invalid native activity owner').refine(run => !run.nativeCheckpoint || (run.generation !== null && run.nativeActivity !== undefined
+}, 'invalid native activity owner').refine(run => !run.nativeUsage
+  || (!!run.nativeActivity && matchesNativeUsage(run.admission, run.nativeUsage, run.codelyCheckpoint)),
+'invalid native usage owner').refine(run => !run.nativeCheckpoint || (run.generation !== null && run.nativeActivity !== undefined
   && run.admission.authorization?.persistNativeThread === true), 'invalid native checkpoint owner')
   .refine(run => !run.codelyCheckpoint || (run.generation !== null && run.nativeActivity !== undefined
     && run.admission.authorization?.retainCodelyHistory === true), 'invalid Codely checkpoint owner')

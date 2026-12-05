@@ -31,13 +31,36 @@ it('binds the receipt to ordered history and checks newly appended answers', asy
   const frames = [notification()]
   const { history, agent, close } = peer(frames)
   try {
-    const checkpoint = await history.completed(agent, sessionId, prompt, output)
+    const { checkpoint, range } = await history.completed(agent, sessionId, prompt, output)
+    expect(range).toBeUndefined()
     await expect(history.reopen(agent, sessionId, checkpoint.digest)).resolves.toEqual({ sessionId })
     await expect(history.completed(agent, sessionId, prompt, output)).rejects.toThrow('completed exchange')
     frames[0] = notification({ ...update, messages: [...messages, ...messages], feed: ['entry', 'next'] })
-    const next = await history.completed(agent, sessionId, prompt, output)
+    const { checkpoint: next } = await history.completed(agent, sessionId, prompt, output)
     expect(next.digest).not.toBe(checkpoint.digest)
     await expect(history.reopen(agent, sessionId, checkpoint.digest)).rejects.toThrow('saved position')
+  } finally { close() }
+})
+
+it('verifies tool summaries against this prompt and returns only identified text messages', async () => {
+  const summary = { role: 'assistant', type: 'text', text: 'Tool calls:\n- ReadFile (Success)' }
+  const rows = [{ ...messages[0], id: 'input' }, summary, { ...messages[1], id: 'reply' }]
+  const tools = [null, { toolCallId: 'read-1', title: 'ReadFile', status: 'completed' }]
+  const frames = [notification({ ...update, messages: rows, tools })]
+  const { history, agent, close } = peer(frames)
+  try {
+    await expect(history.completed(agent, sessionId, prompt, output)).rejects.toThrow('completed exchange')
+    const live = new Map([['read-1', 'completed']] as const)
+    const { range } = await history.completed(agent, sessionId, prompt, output, live)
+    expect(range).toEqual({ input: rows[0], replies: [rows[2]] })
+    frames[0] = notification({ ...update, messages: [rows[0], { ...summary, text: summary.text + '\n- ReadFile (Success)' }, rows[2]], tools })
+    await expect(history.completed(agent, sessionId, prompt, output, live)).rejects.toThrow('completed exchange')
+    frames[0] = notification({ ...update, messages: [rows[0], { ...summary, id: 'actual-text' }, rows[2]], tools })
+    await expect(history.completed(agent, sessionId, prompt, output, live)).rejects.toThrow('completed exchange')
+    frames[0] = notification({ ...update, messages: [rows[0], { ...summary, text: 'Tool calls:\n- ReadFile (Error)' }, rows[2]],
+      tools: [{ toolCallId: 'read-1', title: 'ReadFile', status: 'failed' }] })
+    await expect(history.completed(agent, sessionId, prompt, [...output, { type: 'reasoning', text: 'thought' }],
+      new Map([['read-1', 'failed']]))).resolves.toMatchObject({ range })
   } finally { close() }
 })
 

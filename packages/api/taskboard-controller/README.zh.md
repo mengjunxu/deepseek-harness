@@ -86,6 +86,8 @@ Web Host 通过已认证的 `taskboard` Remote 命名空间提供项目绑定、
 
 在 Codely 的 ACP 补丁中启用 `codelyHistory: true`。当次 Run 选择 `nativeExecutor: codely` 并授予 `retainCodelyHistory: true` 后，工作台在该 Run 的有效租约下将已核对的原生会话 ID 和历史摘要写入 SQLite。退回后须再次授权 Codely 留存，选择前序 Run 并确认原目录。宿主从该 Run 读取回执，适配器核对历史后才发送本轮反馈，验证新位置后才能交付。从备份恢复后续接，还需要该设备上的原 SDK 和 Codely 历史。
 
+适配器通过本地日志核对已授权留存的 Codely Run 用量后，宿主在有效租约下将计数和历史回执一同保存。Run 历史和备份包含计数和来源。会话日志保留在执行器所在设备。
+
 ### 升级或回退
 
 等待活动 Run 退出。下载工作台备份后关闭使用该数据库的全部 Web Host。复制 Harness home 下整个 `taskboard` 目录，包括仍然存在的 SQLite 辅助文件，并单独保存配置的 Session 根目录、工作目录和部署补丁。先在独立本地实例中验证升级。将元数据备份恢复到空工作台，继续 Run 前将原 Session 文件放回配置的根目录。版本不受支持时，保留数据库与原 Session 文件，使用升级前的副本重新打开兼容实例。

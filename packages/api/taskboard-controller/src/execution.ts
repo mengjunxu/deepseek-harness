@@ -12,7 +12,8 @@ import type { ExitEvidence } from './stop.ts'
 import { taskboardDomain, type TaskRecord } from './domain.ts'
 import { activeLeases, admission, continuesSession, deliveryRecord, interactionRecord, matchesWorkspace, resolveDeliveryArtifact,
   reviewRecord, runProcessScope,
-  verifyNativeSuccessor, verifyProjectCheck, verifyCriteria, verifyReviewEvidence, verifyReturnAssessment, workspacePlanRecord,
+  matchesNativeUsage, verifyNativeSuccessor, verifyProjectCheck, verifyCriteria, verifyReviewEvidence, verifyReturnAssessment,
+  workspacePlanRecord,
   type DeliveryId, type DeliverySubmission, type RunAdmission, type RunProcessScope,
   type RuntimeBinding, type SavedTaskRun, type TaskDelivery, type TaskReview,
   type TaskRun, type TaskRunId, type TurnOutcome } from './execution-domain.ts'
@@ -243,14 +244,17 @@ export class TaskExecutions {
    * @param owner - SDK connection owning the Run.
    * @param counts - payload-free counts validated by the Host.
    * @param checkpoint - completed native turn when the operator authorized retention.
+   * @param usage - attributable external token counts, if reported.
    */
-  recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun['nativeActivity']>, checkpoint?: TaskRun['nativeCheckpoint'] | TaskRun['codelyCheckpoint']): Promise<void> {
+  recordNativeActivity(owner: RuntimeBinding, counts: NonNullable<TaskRun['nativeActivity']>,
+    checkpoint?: TaskRun['nativeCheckpoint'] | TaskRun['codelyCheckpoint'], usage?: TaskRun['nativeUsage']): Promise<void> {
     return this.domain.transaction((tx) => {
       const run = taskToolRun(tx, owner)
       const executor = run.admission.authorization?.executor
       if (executor !== 'codex' && executor !== 'codely') throw new Error('native activity requires a native Run')
       const codely = checkpoint && 'sessionId' in checkpoint ? checkpoint : undefined
       const codex = checkpoint && 'threadId' in checkpoint ? checkpoint : undefined
+      if (usage && !matchesNativeUsage(run.admission, usage, codely)) throw new Error('native usage source does not match the Run')
       if (codely && !run.admission.authorization?.retainCodelyHistory) throw new Error('Codely history retention was not authorized')
       if (codex && !run.admission.authorization?.persistNativeThread) throw new Error('native thread retention was not authorized')
       if (checkpoint && run.admission.mode === 'resume') {
@@ -258,12 +262,14 @@ export class TaskExecutions {
         verifyNativeSuccessor(prior?.codelyCheckpoint ?? prior?.nativeCheckpoint, checkpoint)
       }
       if (run.nativeActivity) {
-        if (!isDeepStrictEqual(run.nativeActivity, counts) || !isDeepStrictEqual(run.codelyCheckpoint ?? run.nativeCheckpoint, checkpoint)) throw new Error('native activity already recorded')
+        if (!isDeepStrictEqual(run.nativeActivity, counts) || !isDeepStrictEqual(run.nativeUsage, usage)
+          || !isDeepStrictEqual(run.codelyCheckpoint ?? run.nativeCheckpoint, checkpoint)) throw new Error('native activity already recorded')
         return
       }
       if (codex) run.nativeCheckpoint = codex
       if (codely) run.codelyCheckpoint = codely
       run.nativeActivity = counts
+      if (usage) run.nativeUsage = usage
       tx.set('runs', owner.runId, run)
     })
   }

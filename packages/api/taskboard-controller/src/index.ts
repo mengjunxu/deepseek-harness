@@ -1124,6 +1124,7 @@ export default class TaskboardController extends TypertRemoteService {
         ...run.sessionNotIncluded && { sessionNotIncluded: run.sessionNotIncluded },
         lastEvent: run.lastEvent ?? null,
         ...(run.nativeActivity && { nativeActivity: run.nativeActivity }),
+        ...(run.nativeUsage && { nativeUsage: run.nativeUsage }),
         ...(run.nativeCheckpoint && { nativeCheckpoint: run.nativeCheckpoint }),
         ...(run.codelyCheckpoint && { codelyCheckpoint: run.codelyCheckpoint }),
         interactions: run.interactions.map(({ kind, requestId, state }) => ({ kind, requestId, state })),
