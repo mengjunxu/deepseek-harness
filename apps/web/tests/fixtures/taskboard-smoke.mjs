@@ -3492,7 +3492,9 @@ try {
     assert.ok(latestUsers[1].includes(runTurnGoal))
     console.log(JSON.stringify({ earlierTurnIgnored: true, sdkFailure: run.sdkFailure, modelRequests: modelRequests.length }))
   } else if (perfProbe) {
-    console.log(JSON.stringify(await measureBoard(projectId)))
+    const result = await measureBoard(projectId)
+    assert.equal(modelRequests.length, 0)
+    console.log(JSON.stringify(result))
   } else if (failedRetryProbe) {
     console.log(JSON.stringify(await verifyFailedRetry(server.rpc, projectId, inspected)))
   } else if (process.argv.includes('--team')) {

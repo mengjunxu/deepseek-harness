@@ -63,9 +63,9 @@ async function withTaskboard(url, cookie, run, includeNotice = true, preparePage
   }
 }
 
-/** Measure the route from selection or a committed mutation to a browser rendering opportunity. */
+/** Measure board activation and local mutation latency through a browser rendering opportunity. */
 export async function measureTaskboardPage(url, cookie, changes) {
-  const firstScreenMs = [], serviceToPageMs = []
+  const firstScreenMs = [], serviceToPageMs = [], requestToPageMs = []
   const painted = page => page.evaluate(() => new Promise(resolve => {
     requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) })
   }))
@@ -78,15 +78,22 @@ export async function measureTaskboardPage(url, cookie, changes) {
       await painted(page)
       firstScreenMs.push(Math.round(performance.now() - activation))
       await new Promise(resolve => setTimeout(resolve, change.delay))
+      const sent = performance.now()
       await change.commit()
       const committed = performance.now()
       await board.getByRole('region', { name: 'To do', exact: true }).getByRole('button', { name: change.title }).waitFor()
       await painted(page)
-      serviceToPageMs.push(Math.round(performance.now() - committed))
+      const paintedAt = performance.now()
+      serviceToPageMs.push(Math.round(paintedAt - committed))
+      requestToPageMs.push(Math.round(paintedAt - sent))
     }, index === 0)
   }
   const p95 = values => [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1]
-  return { tasks: 2_000, firstScreenMs, firstScreenP95Ms: p95(firstScreenMs), serviceToPageMs, worstServiceToPageMs: Math.max(...serviceToPageMs) }
+  return {
+    tasks: 2_000, firstScreenMs, firstScreenP95Ms: p95(firstScreenMs),
+    serviceToPageMs, worstServiceToPageMs: Math.max(...serviceToPageMs),
+    requestToPageMs, worstRequestToPageMs: Math.max(...requestToPageMs),
+  }
 }
 
 async function createTask(page, board, directory, title, description, { riskLevel, checkTrackedDiff, workflow, projectScript } = {}) {

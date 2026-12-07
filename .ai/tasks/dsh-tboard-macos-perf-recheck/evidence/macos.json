@@ -1,0 +1,177 @@
+{
+  "verifiedAt": "2026-12-05T20:35:58+08:00",
+  "host": {
+    "os": "15.6.1",
+    "build": "24G90",
+    "arch": "arm64",
+    "model": "Mac16,5",
+    "physicalCores": 16,
+    "memoryBytes": 68719476736
+  },
+  "node": "v26.5.0",
+  "playwright": "1.61.1",
+  "command": "/opt/homebrew/bin/node apps/web/tests/fixtures/taskboard-smoke.mjs --performance",
+  "sourceAndArtifactSha256": {
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "0024d491b5cbc628e49364a3e38f9978f767f63f76313832cd9ea7ccd29fa27f",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "8e98d797b03c93a0a4c35c0e092240308cf1c22447e6f73f0d8a7cfc96a409a9",
+    "apps/cli/lib/bin.js": "87dd715bb2f03ba14de9d4db67877d5ff37b6c036510abd8826006eaa65b0aff",
+    "apps/web/dist/index.html": "3edced2efffa42c8b92c7248e62e15e4dd3cf4df4116e163b3f407091d93c5fd",
+    "packages/api/taskboard-controller/lib/index.js": "eccdbef0a2c75d27f146a6abf57b1a1789ccb1396875f2e3a8dd5c4f761774a8",
+    "packages/client/ui-taskboard/lib/client.js": "fd5b27a1a357050f1829e1035fb7c518f87acaa3b6f0276ad7691d0c109afe4a"
+  },
+  "samplesPerRun": 12,
+  "modelRequestsPerRun": 0,
+  "referenceCriteria": {
+    "physicalCores": 8,
+    "memoryGiB": 16,
+    "firstScreenP95Ms": 2000,
+    "serviceReceiptToPageMs": 1000
+  },
+  "referenceMachineVerified": false,
+  "runs": [
+    {
+      "tasks": 2000,
+      "firstScreenMs": [
+        2037,
+        374,
+        368,
+        384,
+        376,
+        384,
+        376,
+        393,
+        384,
+        381,
+        389,
+        391
+      ],
+      "firstScreenP95Ms": 2037,
+      "serviceToPageMs": [
+        93,
+        93,
+        101,
+        110,
+        103,
+        105,
+        89,
+        107,
+        103,
+        107,
+        102,
+        112
+      ],
+      "worstServiceToPageMs": 112,
+      "requestToPageMs": [
+        98,
+        97,
+        105,
+        117,
+        111,
+        113,
+        93,
+        117,
+        111,
+        115,
+        111,
+        116
+      ],
+      "worstRequestToPageMs": 117
+    },
+    {
+      "tasks": 2000,
+      "firstScreenMs": [
+        399,
+        393,
+        392,
+        372,
+        401,
+        379,
+        393,
+        385,
+        381,
+        393,
+        392,
+        390
+      ],
+      "firstScreenP95Ms": 401,
+      "serviceToPageMs": [
+        94,
+        125,
+        112,
+        123,
+        104,
+        115,
+        97,
+        97,
+        101,
+        101,
+        107,
+        114
+      ],
+      "worstServiceToPageMs": 125,
+      "requestToPageMs": [
+        99,
+        131,
+        120,
+        128,
+        114,
+        129,
+        100,
+        101,
+        111,
+        107,
+        115,
+        123
+      ],
+      "worstRequestToPageMs": 131
+    },
+    {
+      "tasks": 2000,
+      "firstScreenMs": [
+        389,
+        390,
+        381,
+        384,
+        374,
+        384,
+        391,
+        397,
+        384,
+        376,
+        382,
+        382
+      ],
+      "firstScreenP95Ms": 397,
+      "serviceToPageMs": [
+        92,
+        102,
+        101,
+        114,
+        116,
+        104,
+        98,
+        104,
+        103,
+        111,
+        115,
+        98
+      ],
+      "worstServiceToPageMs": 116,
+      "requestToPageMs": [
+        98,
+        107,
+        112,
+        122,
+        126,
+        112,
+        101,
+        109,
+        110,
+        123,
+        126,
+        106
+      ],
+      "worstRequestToPageMs": 126
+    }
+  ]
+}
