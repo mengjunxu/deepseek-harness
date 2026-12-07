@@ -1551,6 +1551,8 @@ async function verifyBackup(projectId, confirmation) {
   assert.doesNotMatch(JSON.stringify(handoff), /processScope|DEEPSEEK_API_KEY|local-fixture/)
   const reviewed = document.payload.tasks.find(record => record.task.status === 'done').task
   const reviewBefore = await server.rpc('detail', { projectId, taskId: reviewed.id })
+  const acceptedDeliveryId = reviewBefore.reviews.find(review => review.verdict === 'accept').deliveryId
+  const returnedDeliveryId = reviewBefore.reviews.find(review => review.verdict === 'return').deliveryId
   const readSpecs = runs => Promise.all(runs.map(run => server.rpc('runTaskSpec', { projectId, taskId: reviewed.id, runId: run.runId })))
   const specsBefore = await readSpecs(reviewBefore.runs)
   await assert.rejects(server.rpc('runTaskSpec', { projectId, taskId: pending.taskId, runId: specsBefore[0].runId }), /unknown Run input/)
@@ -1603,11 +1605,14 @@ async function verifyBackup(projectId, confirmation) {
   const wrongRisk = structuredClone(document)
   wrongRisk.payload.runs.find(run => run.admission.taskId === reviewed.id && run.taskRevision === 2).input.riskLevel = 'high'
   await assert.rejects(restore(encodeBackup(wrongRisk)), /Run input does not match its requirements revision/)
+  const missingReferencedCheck = structuredClone(document)
+  delete missingReferencedCheck.payload.deliveries.find(delivery => delivery.id === returnedDeliveryId).code.gitDiffCheck
+  await assert.rejects(restore(encodeBackup(missingReferencedCheck)), /unknown delivery check/)
   const missingCheck = structuredClone(document)
-  delete missingCheck.payload.deliveries[0].code.gitDiffCheck
+  delete missingCheck.payload.deliveries.find(delivery => delivery.id === acceptedDeliveryId).code.gitDiffCheck
   await assert.rejects(restore(encodeBackup(missingCheck)), /inconsistent project check evidence/)
   const wrongExit = structuredClone(document)
-  wrongExit.payload.deliveries.find(item => item.code?.gitDiffCheck === 'failed').code.gitDiffObservation.exitCode = 0
+  wrongExit.payload.deliveries.find(delivery => delivery.id === acceptedDeliveryId).code.gitDiffObservation.exitCode = 0
   await assert.rejects(restore(encodeBackup(wrongExit)), /inconsistent project check evidence/)
   const missingReason = structuredClone(document)
   missingReason.payload.reviews.find(review => review.verdict === 'accept').feedback = ''
@@ -1637,7 +1642,7 @@ async function verifyBackup(projectId, confirmation) {
   changedTask.payload.tasks.find(entry => entry.task.id === reviewed.id).task.acceptance = ['Changed after review']
   await assert.rejects(restore(encodeBackup(changedTask)), /invalid requirements history/)
   const wrongEvidence = structuredClone(document)
-  wrongEvidence.payload.deliveries[0].verification[0].criterion = 'Unrelated criterion'
+  wrongEvidence.payload.deliveries.find(delivery => delivery.id === acceptedDeliveryId).verification[0].criterion = 'Unrelated criterion'
   await assert.rejects(restore(encodeBackup(wrongEvidence)), /cover every original acceptance criterion/)
   const missingWaiver = structuredClone(document)
   missingWaiver.payload.reviews.find(review => review.verdict === 'accept').waivers = []

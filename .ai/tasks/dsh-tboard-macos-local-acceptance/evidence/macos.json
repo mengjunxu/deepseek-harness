@@ -1,0 +1,302 @@
+{
+  "verifiedAt": "2026-12-07T11:29:07+08:00",
+  "platform": "Darwin arm64",
+  "macOS": "15.6.1",
+  "node": "v26.5.0",
+  "codely": "1.0.0-nightly.53",
+  "sourceAndArtifactSha256": {
+    "apps/web/tests/taskboard.e2e.ts": "bdd77551d4b93125bbf0138b85b3c19d7aa2b6a9d0a86513d22695ea3e0d39b2",
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "f5bc88017e49a186be9b30cd731613ae63c45ead55e399eb6064a452755efcfe",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "82c72ac7c07e19dd9e521c15c0b8f785edcd7a770a04f3b8596666798654b501",
+    "scripts/release/verify-packed-install.ts": "55e7a5726cbe45352fa2deb8e4eb7d27b8ef21ac3e48feff43f9a469c683f55a",
+    "apps/cli/lib/bin.js": "87dd715bb2f03ba14de9d4db67877d5ff37b6c036510abd8826006eaa65b0aff",
+    "apps/web/dist/index.html": "84d3bc167abeca337d7c3fe80001b77c1ea9017bc811360ccd6d6df92acc05e5",
+    "packages/api/taskboard-controller/lib/index.js": "eccdbef0a2c75d27f146a6abf57b1a1789ccb1396875f2e3a8dd5c4f761774a8",
+    "packages/subagent/subagent-acp/lib/index.js": "fab53942ab65e78ad63adf97bccfbe5c28c2c19fc8bae11b7626f266171c399a"
+  },
+  "web": {
+    "firstPass": {
+      "passed": 43,
+      "failed": 1,
+      "skipped": 4,
+      "failedTests": [
+        "restores a checked backup through the Web UI without replaying queue entries"
+      ],
+      "skippedTests": [
+        "waits for the Windows SDK Job and recovers a lost reply after a Web Host crash",
+        "keeps the Windows Run lease when the legacy evidence cannot verify the old Job",
+        "keeps the Windows Run lease when the foreign evidence cannot verify the old Job",
+        "keeps the Windows Run lease when the missing-proof evidence cannot verify the old Job"
+      ]
+    },
+    "firstPassFailure": {
+      "unexpectedDiagnostic": "unknown delivery check",
+      "expectedDiagnostic": "inconsistent project check evidence",
+      "cause": "The fixture selected a delivery by archive array position, which can select the check referenced by the later Run."
+    },
+    "correctedFullPass": {
+      "passed": 44,
+      "failed": 0,
+      "skipped": 4,
+      "skippedTests": [
+        "waits for the Windows SDK Job and recovers a lost reply after a Web Host crash",
+        "keeps the Windows Run lease when the legacy evidence cannot verify the old Job",
+        "keeps the Windows Run lease when the foreign evidence cannot verify the old Job",
+        "keeps the Windows Run lease when the missing-proof evidence cannot verify the old Job"
+      ]
+    }
+  },
+  "officialInstall": {
+    "version": "0.1.7-rc.2",
+    "artifactSet": {
+      "dsh": {
+        "tarballCount": 323,
+        "sortedNameAndSha256Digest": "d66e690306f2124ef104e59d95d11f33e2ec01a9d17302acd4bcf43a4ba23cfd"
+      },
+      "vendor": {
+        "tarballCount": 9,
+        "sortedNameAndSha256Digest": "6faddcd27e39d929171b15fcb301e9add77c04bf7d93e79866f55ab421bcab5c"
+      },
+      "native": {
+        "tarballCount": 2,
+        "sortedNameAndSha256Digest": "17ca13844cb8f5788732a33ecd45024c06102a55aafd71bf6f397fe92a9f6815"
+      }
+    },
+    "clientArtifacts": {
+      "fileCount": 355,
+      "sha256": "ac14059a4eb100ef813a2996f8bcb652a64728d87b4829fcfaa69c4ca636a5f9"
+    },
+    "scenarioStatus": {
+      "usage": "PASS",
+      "backup": "PASS",
+      "native-codely": "PASS",
+      "native-switch": "PASS",
+      "review": "PASS"
+    },
+    "results": {
+      "usage": {
+        "taskBudget": {
+          "budgetDialog": true,
+          "separateSessions": true,
+          "exhaustedAcrossRestart": true,
+          "separateTaskAdmitted": true,
+          "modelRequests": 2
+        },
+        "sdkRunUsage": {
+          "continuedOriginalSession": true,
+          "distinctRuns": true,
+          "modelRequests": 3,
+          "freshMaterialsOnly": true,
+          "staleLocalSessionRejected": true,
+          "missingSessionRejected": true,
+          "usageAfterRestart": true,
+          "missingUsageUnavailable": true
+        },
+        "codelyBackup": {
+          "usage": [
+            {
+              "inputTokens": 137,
+              "outputTokens": 29,
+              "totalTokens": 166,
+              "source": "codely-journal"
+            },
+            {
+              "inputTokens": 281,
+              "outputTokens": 47,
+              "totalTokens": 328,
+              "source": "codely-journal"
+            }
+          ],
+          "acceptedReviews": 1,
+          "oldSessionsAbsent": true,
+          "wrongSourceRejected": true,
+          "missingReceiptRejected": true,
+          "archiveSha256": "2552cf43033864fb71a6fdbe304a6cc6eaf39af4a0abc40da8b16cfeb0501f2b"
+        },
+        "codelyToolAndContinuation": {
+          "loopbackModelRequests": 3,
+          "firstRunJournalUsageWrites": 3,
+          "firstRunDistinctMessageIds": 2,
+          "firstRunDuplicateWrites": 1,
+          "checkpointMatchesAcpHistory": true,
+          "usage": [
+            {
+              "inputTokens": 418,
+              "outputTokens": 76,
+              "totalTokens": 494,
+              "source": "codely-journal"
+            },
+            {
+              "inputTokens": 397,
+              "outputTokens": 53,
+              "totalTokens": 450,
+              "source": "codely-journal"
+            }
+          ],
+          "browserLabels": [
+            "418 input · 76 output · 494 total",
+            "397 input · 53 output · 450 total"
+          ]
+        },
+        "codelyCrash": {
+          "modelUsageReturned": {
+            "prompt_tokens": 137,
+            "completion_tokens": 29,
+            "total_tokens": 166
+          },
+          "ownedProcessKilled": true,
+          "promptReceiptObserved": false,
+          "state": "failed",
+          "nativeUsage": null,
+          "label": "Unknown"
+        }
+      },
+      "backup": [
+        {
+          "archiveDownloaded": true,
+          "archiveUploaded": true,
+          "corruptIncompatibleAndConflictsRejected": true,
+          "reviewHistoryPreserved": true,
+          "missingSessionReported": true,
+          "queuedRunNotStarted": true,
+          "incompatibleSessionKept": true,
+          "compatibleSessionContinued": true,
+          "receiptsMatchedSession": true,
+          "secondRestorePreservedHistory": true,
+          "explicitFreshSession": true,
+          "queuedRestoreRechecked": true,
+          "staleSessionRejected": true,
+          "wrongInputRejected": true
+        }
+      ],
+      "native-codely": [
+        {
+          "executor": "codely",
+          "authorizedRuns": 2,
+          "deliveries": 2,
+          "humanDecisions": [
+            "return"
+          ],
+          "restoredState": "in_review",
+          "sameNativeSession": true,
+          "advancedHistoryDigest": true,
+          "changedHistoryRejectedBeforeModel": true,
+          "pendingHumanReview": true,
+          "invalidDeliveryRejected": true,
+          "stoppedAndContinuedQueue": true,
+          "missingAdapterRejected": true,
+          "restored": true,
+          "sdkModelRequests": 0
+        },
+        {
+          "executor": "codely",
+          "fileAccess": "write",
+          "nativeActivity": {
+            "otherTool": 1,
+            "allowed": 1,
+            "completed": 1
+          },
+          "changedFiles": 1,
+          "pendingHumanReview": true
+        },
+        {
+          "executor": "codely",
+          "fileAccess": "deny",
+          "nativeActivity": {
+            "otherTool": 1,
+            "denied": 1,
+            "failed": 1
+          },
+          "changedFiles": 0,
+          "pendingHumanReview": true
+        }
+      ],
+      "native-switch": [
+        {
+          "executors": [
+            "codex",
+            "codely"
+          ],
+          "freshSessions": 2,
+          "crossExecutorResumeRejected": true,
+          "linkedDeliveryVersion": 1,
+          "decisions": [
+            "return",
+            "accept"
+          ],
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true,
+          "acceptedAfterRestart": "done"
+        },
+        {
+          "executors": [
+            "codex",
+            "codely"
+          ],
+          "generations": [
+            1,
+            2
+          ],
+          "reopenedBeforeAuthorization": true,
+          "staleWorkspaceRejected": true,
+          "readPredecessorEdit": true,
+          "exitSource": "SDK launchd resource coalition",
+          "runStates": [
+            "interrupted",
+            "finished"
+          ],
+          "deliveries": 1,
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true
+        },
+        {
+          "executors": [
+            "codely",
+            "codex"
+          ],
+          "generations": [
+            1,
+            2
+          ],
+          "reopenedBeforeAuthorization": true,
+          "staleWorkspaceRejected": true,
+          "readPredecessorEdit": true,
+          "exitSource": "SDK launchd resource coalition",
+          "runStates": [
+            "interrupted",
+            "finished"
+          ],
+          "deliveries": 1,
+          "restoredState": "in_review",
+          "backupRestored": true,
+          "wrongCheckpointRejected": true
+        }
+      ],
+      "review": [
+        {
+          "returned": true,
+          "explicitRepairRuns": 1,
+          "buildExitCode": 0,
+          "operatorAccepted": true
+        }
+      ]
+    }
+  },
+  "providerControls": {
+    "siwc": {
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0
+    },
+    "webRoutes": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "referenceMacPerformance": "NOT_RUN",
+  "secondDeviceAcceptedBackup": "NOT_RUN",
+  "remoteRunner": "NOT_RUN"
+}
