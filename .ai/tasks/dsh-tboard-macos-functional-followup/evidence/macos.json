@@ -1,0 +1,174 @@
+{
+  "verifiedAt": "2026-12-05T21:13:45+08:00",
+  "platform": "Darwin arm64",
+  "node": "v26.5.0",
+  "codely": "1.0.0-nightly.53",
+  "sourceAndArtifactSha256": {
+    "apps/web/tests/fixtures/taskboard-browser.mjs": "f5bc88017e49a186be9b30cd731613ae63c45ead55e399eb6064a452755efcfe",
+    "apps/web/tests/fixtures/taskboard-smoke.mjs": "4ef30a5af74124f59805bb7439e4d74cc0b0cce568beea1ab0b9fb88be346f04",
+    "scripts/release/verify-packed-install.ts": "60958d3aa804b584df4bb4ce814651a2d0d4aa75ca2d57785cb38c492c489f17",
+    "apps/cli/lib/bin.js": "87dd715bb2f03ba14de9d4db67877d5ff37b6c036510abd8826006eaa65b0aff",
+    "apps/web/dist/index.html": "3edced2efffa42c8b92c7248e62e15e4dd3cf4df4116e163b3f407091d93c5fd",
+    "packages/api/taskboard-controller/lib/index.js": "eccdbef0a2c75d27f146a6abf57b1a1789ccb1396875f2e3a8dd5c4f761774a8",
+    "packages/client/ui-taskboard/lib/client.js": "fd5b27a1a357050f1829e1035fb7c518f87acaa3b6f0276ad7691d0c109afe4a"
+  },
+  "web": {
+    "firstPass": [
+      "apps/web/tests/taskboard.e2e.ts > reopens SQLite project, revision and queue history through the authenticated Web profile",
+      "apps/web/tests/taskboard.e2e.ts > reads successive task activity pages after restart and catches up from the last empty poll",
+      "apps/web/tests/taskboard.e2e.ts > claims the queue through the Web Host and dispatches one accepted input to its SDK",
+      "apps/web/tests/taskboard.e2e.ts > recovers a lost SDK acknowledgement from the real bound Session",
+      "apps/web/tests/taskboard.e2e.ts > sends no input after SDK permission activation fails and releases only a verified scope",
+      "apps/web/tests/taskboard.e2e.ts > reuses the configured OpenAI credential across browser Tasks and retries a rejected SDK Run",
+      "apps/web/tests/taskboard.e2e.ts > rejects a changed SDK patch before sending queued input or resuming a Session",
+      "apps/web/tests/taskboard.e2e.ts > loads the documented deployment patch and denies anonymous archive reads",
+      "apps/web/tests/taskboard.e2e.ts > reopens the confirmed Session and uses a new Session when changing workspace",
+      "apps/web/tests/taskboard.e2e.ts > continues the confirmed SDK Session after context overflow and retains the original Run input",
+      "apps/web/tests/taskboard.e2e.ts > keeps the SDK error and creates a linked Run on explicit retry",
+      "apps/web/tests/taskboard.e2e.ts > recovers the failed turn from its SDK Session after losing the live notification",
+      "apps/web/tests/taskboard.e2e.ts > settles the Run from the SDK turn that claimed its acknowledged input",
+      "apps/web/tests/taskboard.e2e.ts > keeps the lease until a detached SDK tool member exits on macOS",
+      "apps/web/tests/taskboard.e2e.ts > holds the workspace until a stopped project validation script and its descendants exit",
+      "apps/web/tests/taskboard.e2e.ts > retains the directory and queue when even forced SDK shutdown times out",
+      "apps/web/tests/taskboard.e2e.ts > reconciles the original scope after a Web Host crash without replaying its input",
+      "apps/web/tests/taskboard.e2e.ts > recovers the original input acknowledgement after losing the Web Host and SDK reply",
+      "apps/web/tests/taskboard.e2e.ts > does not confuse old identical input with a new unknown attempt in a resumed Session",
+      "apps/web/tests/taskboard.e2e.ts > answers a native SDK question and scopes each approval to its own request",
+      "apps/web/tests/taskboard.e2e.ts > reconciles the committed Session after the SDK event stream disconnects",
+      "apps/web/tests/taskboard.e2e.ts > shares one Task model budget across fresh SDK Sessions and Host restart",
+      "apps/web/tests/taskboard.e2e.ts > shows SDK request usage for each Run of a shared Session after Host restart",
+      "apps/web/tests/taskboard.e2e.ts > binds task tools to the live Run and rejects extra scope and stale writes",
+      "apps/web/tests/taskboard.e2e.ts > seals deliveries and restores confirmed artifact references through the authenticated SDK path",
+      "apps/web/tests/taskboard.e2e.ts > recovers missed Taskboard activity in the selected task after a browser disconnect",
+      "apps/web/tests/taskboard.e2e.ts > opens the real Taskboard page and restores browser-authored requirements and comments",
+      "apps/web/tests/taskboard.e2e.ts > shows a passed project check and records human acceptance without a model review",
+      "apps/web/tests/taskboard.e2e.ts > requests a separate coverage assessment, retries explicitly and restores the human decision",
+      "apps/web/tests/taskboard.e2e.ts > runs an SDK task, handles native requests and accepts evidence in the browser",
+      "apps/web/tests/taskboard.e2e.ts > selects a project memory revision for one Run and restores its saved input",
+      "apps/web/tests/taskboard.e2e.ts > confirms budgeted SDK input before a new Run and original Session continuation",
+      "apps/web/tests/taskboard.e2e.ts > requires human acceptance to advance a milestone and restores its stage history",
+      "apps/web/tests/taskboard.e2e.ts > restores operator acceptance of a custom npm script checked by the SDK",
+      "apps/web/tests/taskboard.e2e.ts > restores operator acceptance of a custom pnpm script checked by the SDK",
+      "apps/web/tests/taskboard.e2e.ts > reconciles two active SDK process scopes and continues the waiting queue after a Web Host crash",
+      "apps/web/tests/taskboard.e2e.ts > limits named team members to current project roles across browser writes, key replacement and restart",
+      "apps/web/tests/taskboard.e2e.ts > requires a new selection when the saved browser executor is unavailable",
+      "apps/web/tests/taskboard.e2e.ts > dispatches the selected native Codex product and restores its pending human review",
+      "apps/web/tests/taskboard.e2e.ts > shows the native Codex write outcome in the delivery review",
+      "apps/web/tests/taskboard.e2e.ts > shows the native Codex deny outcome in the delivery review"
+    ],
+    "initialFailures": [
+      "apps/web/tests/taskboard.e2e.ts > restores a checked backup through the Web UI without replaying queue entries",
+      "apps/web/tests/taskboard.e2e.ts > returns an edited assessment and requires an explicit repair Run and final human acceptance",
+      "apps/web/tests/taskboard.e2e.ts > runs independent SDKs and waits for human acceptance before claiming the authorized dependent once"
+    ],
+    "passedAfterFixtureCorrections": [
+      "apps/web/tests/taskboard.e2e.ts > restores a checked backup through the Web UI without replaying queue entries",
+      "apps/web/tests/taskboard.e2e.ts > returns an edited assessment and requires an explicit repair Run and final human acceptance",
+      "apps/web/tests/taskboard.e2e.ts > runs independent SDKs and waits for human acceptance before claiming the authorized dependent once"
+    ],
+    "windowsOnly": [
+      "apps/web/tests/taskboard.e2e.ts > waits for the Windows SDK Job and recovers a lost reply after a Web Host crash",
+      "apps/web/tests/taskboard.e2e.ts > keeps the Windows Run lease when the legacy evidence cannot verify the old Job",
+      "apps/web/tests/taskboard.e2e.ts > keeps the Windows Run lease when the foreign evidence cannot verify the old Job",
+      "apps/web/tests/taskboard.e2e.ts > keeps the Windows Run lease when the missing-proof evidence cannot verify the old Job"
+    ]
+  },
+  "focusedTestsPassed": 50,
+  "localCodelyBackup": {
+    "acceptedReviews": 1,
+    "oldSessionsAbsent": true,
+    "wrongSourceRejected": true,
+    "missingReceiptRejected": true,
+    "currentLabel": "281 input · 47 output · 328 total",
+    "previousUsageVisible": true,
+    "archiveSha256": "d46d70f99d4730b1e533432899a9526b606c559b66996702f14249dc3076081f",
+    "usage": [
+      {
+        "inputTokens": 137,
+        "outputTokens": 29,
+        "totalTokens": 166,
+        "source": "codely-journal"
+      },
+      {
+        "inputTokens": 281,
+        "outputTokens": 47,
+        "totalTokens": 328,
+        "source": "codely-journal"
+      }
+    ],
+    "restoredRunIds": [
+      "9b29242c-8ea0-4523-bee9-f955e169741f",
+      "d57d0f11-e270-4845-8db0-c1e63656b12e"
+    ]
+  },
+  "officialInstall": {
+    "version": "0.1.7-rc.2",
+    "artifactSet": {
+      "dsh": {
+        "tarballs": 323,
+        "orderSha256": "583b72c9c153211f160b7bde53246a9edb7ffeafa91671a438403c3cb277ba2d"
+      },
+      "vendor": {
+        "tarballs": 9,
+        "orderSha256": "f0760d641cf8e7a269fe77c20876bb2f6e09d4ea8e4cb1427b51a7f66a88d934"
+      },
+      "native": {
+        "tarballs": 2,
+        "orderSha256": "50b2d1cd72f3663fe277e57bc6dd34bddba829256f8ac00cd5eaf02c3d8cdebf"
+      }
+    },
+    "clientArtifacts": {
+      "fileCount": 355,
+      "sha256": "fa23a0aace0f59e3ad40ed628cb16f706755eb624ff35dc466e24ad69fde5286"
+    },
+    "taskBudget": {
+      "budgetDialog": true,
+      "separateSessions": true,
+      "exhaustedAcrossRestart": true,
+      "separateTaskAdmitted": true,
+      "modelRequests": 2
+    },
+    "sdkRunUsage": {
+      "continuedOriginalSession": true,
+      "distinctRuns": true,
+      "modelRequests": 3,
+      "freshMaterialsOnly": true,
+      "staleLocalSessionRejected": true,
+      "missingSessionRejected": true,
+      "usageAfterRestart": true,
+      "missingUsageUnavailable": true
+    },
+    "codelyBackup": {
+      "acceptedReviews": 1,
+      "oldSessionsAbsent": true,
+      "wrongSourceRejected": true,
+      "missingReceiptRejected": true,
+      "currentLabel": "281 input · 47 output · 328 total",
+      "previousUsageVisible": true,
+      "archiveSha256": "bb903b8873ef06fd888e81d53af7f509bd6e0052a253cc3ba9649819742b9d62",
+      "usage": [
+        {
+          "inputTokens": 137,
+          "outputTokens": 29,
+          "totalTokens": 166,
+          "source": "codely-journal"
+        },
+        {
+          "inputTokens": 281,
+          "outputTokens": 47,
+          "totalTokens": 328,
+          "source": "codely-journal"
+        }
+      ],
+      "restoredRunIds": [
+        "6f710c7a-35fd-4aa8-8a5b-fc67cf6f61de",
+        "ed89748c-7e0b-4ee8-8eb1-5ff9b2e3657a"
+      ]
+    }
+  },
+  "acceptedTeamBackup": {
+    "existingArchiveSha256Verified": true,
+    "secondDeviceRestoreVerified": false
+  },
+  "referenceMacPerformanceDeferred": true
+}

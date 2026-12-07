@@ -37,6 +37,7 @@ const taskboardScenarios = new Map<string, string[][]>([
   ['openai', [['--openai-deployment']]],
   ['sdk-failure', [['--openai-deployment'], ['--failed-recovery']]],
   ['sdk-session', [['--resume'], ['--resume-compacted'], ['--live-turn-ownership'], ['--host-crash-before-receipt']]],
+  ['usage', [['--task-budget'], ['--run-usage'], ['--codely-local-usage-backup']]],
   ['validation', [['--no-model-review'], ['--browser-run'], ['--script-scope']]],
   ['native-executors', nativeProbes('codex')],
   ['native-codely', nativeProbes('codely')],
@@ -122,9 +123,12 @@ function main(): void {
   try {
     const localPackages = Object.fromEntries([...packed].map(([name, artifact]) => [name, artifact.url]))
     const taskboardPackages = { [entry.packageName]: expected.url }
-    const adapters = { 'native-executors': '@deepseek-ai/dsh-subagent-codex', 'native-codely': '@deepseek-ai/dsh-subagent-acp' }
-    for (const [scenario, adapter] of Object.entries(adapters)) {
-      if (probe === scenario || probe === 'native-switch' || probe === 'executor-default') {
+    const adapters = {
+      '@deepseek-ai/dsh-subagent-codex': ['native-executors', 'native-switch', 'executor-default'],
+      '@deepseek-ai/dsh-subagent-acp': ['native-codely', 'native-switch', 'executor-default', 'usage'],
+    }
+    for (const [adapter, adapterScenarios] of Object.entries(adapters)) {
+      if (probe !== undefined && adapterScenarios.includes(probe)) {
         const url = localPackages[adapter]
         if (!url) throw new Error(`missing packed adapter ${adapter}`)
         taskboardPackages[adapter] = url

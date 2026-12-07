@@ -24,3 +24,5 @@ updated_at: "2026-11-22T16:00:51Z"
 桌面 Codex 周剩余 64%，2026-11-24 17:34:52（上海）重置。真实模型步骤已完成，G2 参考机性能仍待复测。未提交、未推送，当前无活动写入者。WORKFLOW、长期架构和 Memory 无需变更。
 
 2026-11-23，用户确认将 8 核、16 GB Mac 的 NFR02 复测留待参考机到位后执行，允许 [TBOARD-10](../dsh-tboard-10/handoff.md) 先行。G2 保持待验。
+
+2026-12-05T21:12:46+08:00，用户确认后置 8 核、16 GB、SSD 参考 Mac 的 NFR02，先完成其余本机功能验收。正式发布验收继续等待参考机。[当前 Mac 功能复验](../dsh-tboard-macos-functional-followup/handoff.md)。

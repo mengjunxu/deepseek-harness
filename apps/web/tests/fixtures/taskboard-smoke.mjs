@@ -78,9 +78,11 @@ const missingPreference = process.argv.includes('--native-default-unavailable')
 const nativeSwitch = process.argv.includes('--native-switch')
 const codelyMultiUsage = process.argv.includes('--codely-local-usage-multi')
 const codelyCrashUsage = process.argv.includes('--codely-local-usage-crash')
+const codelyBackupUsage = process.argv.includes('--codely-local-usage-backup')
 const codelyLocalUsage = codelyMultiUsage ? 'multi'
   : codelyCrashUsage ? 'crash'
-    : process.argv.includes('--codely-local-usage-logging') ? 'logging' : process.argv.includes('--codely-local-usage')
+    : codelyBackupUsage ? 'backup'
+      : process.argv.includes('--codely-local-usage-logging') ? 'logging' : process.argv.includes('--codely-local-usage')
 const codelyUsageProbe = codelyLocalUsage || process.argv.includes('--codely-reported-usage')
 const nativeExecutor = defaultPreference || nativeSwitch || process.argv.includes('--native-codex') ? 'codex' : (codelyUsageProbe || process.argv.includes('--native-codely')) ? 'codely' : undefined
 const nativeFileAccess = process.argv.includes('--native-file-write') ? 'write' : process.argv.includes('--native-file-deny') ? 'deny' : undefined
@@ -336,8 +338,14 @@ async function verifyParallel(projectId, confirmation) {
   assert.deepEqual(saved.runs.map(run => [run.state, run.whenReady, run.inputAttemptedAt]), [['queued', true, null]])
   assert.equal(saved.runs[0].authorization.scope, 'when-ready-once')
   assert.equal(saved.runs[0].authorization.routeSelection, 'operator-confirmed')
-  const linked = { ...dependent, confirmedRoute: saved.runs[0].route, commandId: saved.runs[0].runId, expectedVersion: 3, whenReady: true, mode: 'fresh' }
+  const snapshot = JSON.parse(await rpc('exportBackup', {}))
+  const savedCommand = snapshot.payload.runs.find(run => run.admission.runId === saved.runs[0].runId)
+  const confirmedInput = savedCommand.admission.confirmedInput?.digest
+  assert.ok(confirmedInput)
+  const linked = { ...dependent, confirmedRoute: saved.runs[0].route, commandId: saved.runs[0].runId,
+    expectedVersion: 3, whenReady: true, mode: 'fresh', confirmedInput }
   assert.equal((await start(linked)).runId, saved.runs[0].runId)
+  await assert.rejects(start({ ...linked, confirmedInput: undefined }), /command identity reused with different input/)
   const nested = join(projectRoot, 'component')
   const alias = join(root, 'component-alias')
   await mkdir(nested)
@@ -1223,6 +1231,48 @@ function encodeBackup(document) {
   return JSON.stringify({ ...document, sha256 })
 }
 
+async function verifyAcceptedCodelyBackup(ids, first, next, pick) {
+  const { inspectNativeResubmission, verifyCodelyRunUsage } = await import('./taskboard-browser.mjs')
+  await inspectNativeResubmission(server.url, server.cookie, /Revised native delivery/, { accept: true })
+  const accepted = await server.rpc('detail', ids)
+  assert.equal(accepted.task.status, 'done')
+  const acceptedReviews = accepted.reviews.filter(row => row.verdict === 'accept')
+  assert.equal(acceptedReviews.length, 1)
+  const handoff = JSON.parse(await server.rpc('exportHandoff', { projectId: ids.projectId }))
+  const originalRuns = [first, next]
+  const usageByRun = runs => new Map(runs.map(row => [row.runId, row.nativeUsage]))
+  assert.equal(handoff.runs.length, originalRuns.length)
+  assert.deepEqual(usageByRun(handoff.runs), usageByRun(originalRuns))
+  const archivePath = join(root, 'accepted-codely-backup.json')
+  await writeFile(archivePath, await server.rpc('exportBackup', {}), { mode: 0o600 })
+  await server.stop()
+  for (const directory of ['codely-home', 'sessions']) {
+    await rename(join(root, directory), join(root, directory + '-exported'))
+    await assert.rejects(stat(join(root, directory)), { code: 'ENOENT' })
+  }
+  server = await boot(false, join(root, 'codely-usage-receiver'))
+  const archive = await readFile(archivePath, 'utf8')
+  const wrongSource = JSON.parse(archive)
+  wrongSource.payload.runs.find(row => row.admission.runId === next.runId).nativeUsage.source = 'acp-prompt'
+  await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(wrongSource) }), /invalid native usage owner/)
+  const missingReceipt = JSON.parse(archive)
+  delete missingReceipt.payload.runs.find(row => row.admission.runId === first.runId).codelyCheckpoint
+  await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(missingReceipt) }), /invalid native usage owner/)
+  assert.deepEqual(await server.rpc('listProjects', {}), [])
+  await server.rpc('restoreBackup', { archive })
+  const restored = await server.rpc('detail', ids)
+  assert.equal(restored.task.status, 'done')
+  assert.deepEqual(restored.reviews, accepted.reviews)
+  assert.deepEqual(restored.deliveries, accepted.deliveries)
+  assert.deepEqual(restored.runs.map(pick), originalRuns.map(pick))
+  assert.ok(restored.runs.every(run => run.sessionNotIncluded))
+  const label = await verifyCodelyRunUsage(server.url, server.cookie, next.nativeUsage, { previousUsage: first.nativeUsage, freshHost: true })
+  assert.equal(native.requests.length, 2)
+  return { restoredRuns: restored.runs.map(pick), acceptedReviews: 1, oldSessionsAbsent: true,
+    wrongSourceRejected: true, missingReceiptRejected: true, currentLabel: label, previousUsageVisible: true,
+    archiveSha256: createHash('sha256').update(archive).digest('hex') }
+}
+
 async function verifyProjectMemory() {
   const { verifyProjectMemoryPage } = await import('./taskboard-browser.mjs')
   const notes = { first: 'Retain the former build entry', second: 'Keep the JSON export deterministic' }
@@ -1505,8 +1555,8 @@ async function verifyBackup(projectId, confirmation) {
   const specsBefore = await readSpecs(reviewBefore.runs)
   await assert.rejects(server.rpc('runTaskSpec', { projectId, taskId: pending.taskId, runId: specsBefore[0].runId }), /unknown Run input/)
   await assert.rejects(server.rpc('runTaskSpec', { projectId: randomUUID(), taskId: reviewed.id, runId: specsBefore[0].runId }), /unknown Run input/)
+  assert.deepEqual(reviewBefore.runs.map(run => run.authorization.routeSelection), ['deployment-default', 'operator-confirmed'])
   for (const run of reviewBefore.runs) {
-    assert.equal(run.authorization.routeSelection, 'deployment-default')
     assert.equal(run.authorization.commandId, run.runId)
     assert.deepEqual(handoff.runs.find(item => item.runId === run.runId).authorization, run.authorization)
   }
@@ -1571,7 +1621,7 @@ async function verifyBackup(projectId, confirmation) {
   admission.revision = 2
   await assert.rejects(restore(encodeBackup(wrongAdmission)), /invalid Run metadata/)
   const wrongAuthorization = structuredClone(document)
-  const recorded = wrongAuthorization.payload.runs.find(run => run.admission.authorization.routeSelection === 'deployment-default')
+  const recorded = wrongAuthorization.payload.runs.find(run => run.admission.runId === reviewBefore.runs[0].runId)
   recorded.admission.authorization.routeSelection = 'operator-confirmed'
   await assert.rejects(restore(encodeBackup(wrongAuthorization)), /inconsistent Run authorization/)
   await checkRunHistory((_first, retry) => { retry.admission.previousRun = null })
@@ -1595,17 +1645,17 @@ async function verifyBackup(projectId, confirmation) {
   const missingFeedback = structuredClone(document)
   missingFeedback.payload.reviews.find(review => review.verdict === 'return').feedback = ' '
   await assert.rejects(restore(encodeBackup(missingFeedback)), /returning a delivery requires feedback/)
-  const checkReviewHistory = async change => {
+  const checkReviewHistory = async (change, expected = /inconsistent review history/) => {
     const copy = structuredClone(document)
     const history = copy.payload.tasks.find(entry => entry.task.id === reviewed.id)
     const decisions = history.activity.filter(entry => entry.action === 'accepted' || entry.action === 'returned')
     const returned = copy.payload.reviews.find(review => review.commandId === decisions[0].commandId)
     const retry = copy.payload.runs.find(run => run.admission.taskId === reviewed.id && run.taskRevision === 2)
     change({ history, decisions, returned, retry })
-    await assert.rejects(restore(encodeBackup(copy)), /inconsistent review history/)
+    await assert.rejects(restore(encodeBackup(copy)), expected)
   }
-  await checkReviewHistory(({ retry }) => { retry.input.reviewFeedback = 'Different retry instructions' })
-  await checkReviewHistory(({ returned, retry }) => { returned.feedback = retry.input.reviewFeedback = 'Different decision and input' })
+  await checkReviewHistory(({ retry }) => { retry.input.reviewFeedback = 'Different retry instructions' }, /inconsistent Run authorization/)
+  await checkReviewHistory(({ returned }) => { returned.feedback = 'Different review decision' })
   await checkReviewHistory(({ decisions }) => { decisions[1].actor = 'runtime' })
   await checkReviewHistory(({ decisions, history }) => { history.activity.push(decisions[1]) })
   const missingAcceptance = structuredClone(document)
@@ -2577,7 +2627,7 @@ async function verifyUnconfirmedReviewRecovery() {
     assert.deepEqual((await server.rpc('detail', identity)).reviews, accepted.reviews)
     assert.deepEqual((await server.rpc('runTaskSpec', successor)).previousCheckpoint, spec.previousCheckpoint)
     await server.stop()
-    server = await boot(true, join(root, 'repair-legacy'))
+    server = await boot(true, join(root, 'repair-checkpoint-negative'))
     const changed = JSON.parse(archive)
     const point = changed.payload.runs.find(run => run.admission.runId === successor.runId).previousCheckpoint
     for (const wrong of [null, { ...reference, id: accepted.deliveries[1].id }, { ...reference, version: reference.version + 1 },
@@ -2586,10 +2636,8 @@ async function verifyUnconfirmedReviewRecovery() {
       await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(changed) }), /inconsistent checkpoint delivery/)
     }
     delete point.delivery
-    await server.rpc('restoreBackup', { archive: encodeBackup(changed) })
-    const legacy = (await server.rpc('runTaskSpec', successor)).previousCheckpoint
-    assert.equal(legacy.runId, original.runId)
-    assert.equal(legacy.delivery, undefined)
+    await assert.rejects(server.rpc('restoreBackup', { archive: encodeBackup(changed) }), /inconsistent Run authorization/)
+    assert.deepEqual(await server.rpc('listProjects', {}), [])
   }
 }
 
@@ -3067,7 +3115,8 @@ try {
         prompt_tokens: tokens.input, completion_tokens: tokens.output, total_tokens: tokens.total,
       })))
       assert.deepEqual(measured, evidence.model.map(row => row.usage))
-      console.log(JSON.stringify({ ...evidence, workbench: [pick(run), pick(next)], labels: [firstLabel, nextLabel], local: [first, second], links }))
+      const backup = codelyBackupUsage ? await verifyAcceptedCodelyBackup({ projectId: project.id, taskId: task.id }, run, next, pick) : undefined
+      console.log(JSON.stringify({ ...evidence, workbench: [pick(run), pick(next)], labels: [firstLabel, nextLabel], local: [first, second], links, backup }))
     } else {
       assert.equal(run.state, 'finished', JSON.stringify(run.endReason))
       const evidence = await native.usageEvidence()

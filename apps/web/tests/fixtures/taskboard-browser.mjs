@@ -389,20 +389,30 @@ export function inspectNativeResubmission(url, cookie, deliveryName = /Revised n
   }, freshHost)
 }
 
-/** Inspect Codely usage shown for the real native Run. */
-export function verifyCodelyRunUsage(url, cookie, usage) {
-  return withTaskboard(url, cookie, async (page, board) => {
+/** Inspect current and optionally prior Codely usage on the task detail. */
+export function verifyCodelyRunUsage(url, cookie, usage, { previousUsage, freshHost = false } = {}) {
+  return withTaskboard(url, cookie, async (_page, board) => {
     const title = 'Native delivery task'
     await board.getByRole('button', { name: title, exact: true }).click()
     const detail = board.getByRole('complementary', { name: title })
-    const history = detail.locator('details').filter({ has: page.getByText('Native tool activity', { exact: true }) }).first()
-    await history.locator('summary').click()
-    const tokens = history.locator('dt:text-is("Tokens") + dd')
-    const expected = usage ? [usage.inputTokens + ' input', usage.outputTokens + ' output', usage.totalTokens + ' total'].join(' · ') : 'Unknown'
-    await expect(tokens).toHaveText(expected)
-    if (usage?.source === 'codely-journal') await expect(history.getByText('Codely session journal', { exact: true })).toBeVisible()
-    return tokens.textContent()
-  }, false)
+    const verify = async (section, counts) => {
+      const summary = section.getByText('Native tool activity', { exact: true }).first()
+      await summary.click()
+      const history = summary.locator('..')
+      const tokens = history.locator('dt:text-is("Tokens") + dd')
+      const expected = counts ? `${counts.inputTokens} input · ${counts.outputTokens} output · ${counts.totalTokens} total` : 'Unknown'
+      await expect(tokens).toHaveText(expected)
+      if (counts?.source === 'codely-journal') await expect(history.getByText('Codely session journal', { exact: true })).toBeVisible()
+      return tokens.textContent()
+    }
+    const current = await verify(detail, usage)
+    if (previousUsage) {
+      const previous = detail.getByText('Previous runs', { exact: true })
+      await previous.click()
+      await verify(previous.locator('..'), previousUsage)
+    }
+    return current
+  }, freshHost)
 }
 
 /** Inspect the native submission’s file inventory and patch without recording a decision. */
